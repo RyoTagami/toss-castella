@@ -400,6 +400,13 @@ async function main() {
   }
 }
 
+// ファイルを端末に保存して、次からはオフラインでも遊べるようにする
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch((err: unknown) => console.warn('オフライン用の保存ができませんでした', err));
+  });
+}
+
 main().catch((err: unknown) => {
   console.error(err);
   ui.el('loading').textContent = 'ゲームを読み込めませんでした。WebGL が使える最新のブラウザで開いてください。';
