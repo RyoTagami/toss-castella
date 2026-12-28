@@ -1,0 +1,39 @@
+# カステラぽいぽい
+
+焼きたてのベビーカステラを、ぽいぽい投げて袋詰め！ 30個の「正確さ」と「速さ」を競う、お祭り屋台の3Dミニゲームです。
+
+- 公開先: https://ryotagami.github.io/toss-castella/ （`main` への push で自動デプロイ）
+- 要件定義: [doc/requirement.md](doc/requirement.md)
+
+## あそびかた
+
+カステラをさわって上へスワイプ（PCはドラッグして離す）すると、奥のフタへ飛んでいきます。フタの穴に入れば成功。強すぎ・弱すぎ・横ブレや、同じ場所への投げすぎでこぼれます。入ったかどうかは、全部投げ終わるまで分かりません。
+
+| スコア | 計算 |
+| --- | --- |
+| 個数 | 成功1個につき100点 |
+| タイム | (60 − 秒数) × 50 × 成功率 |
+| パーフェクト | 30個すべて成功で +1000点 |
+
+## 開発
+
+```bash
+npm install
+npm run dev     # 開発サーバー
+npm test        # ルールのテスト
+npm run build   # dist/ に出力
+```
+
+| 場所 | 内容 |
+| --- | --- |
+| `src/logic/rules.ts` | スワイプ判定・飛距離・成否・スコア（難易度調整はここ） |
+| `src/toss.ts` | カステラを投げる操作 |
+| `src/main.ts` | 場面の流れとカメラ |
+| `src/scene/` | 3Dモデル・背景・エフェクト（すべてコードで生成） |
+| `src/audio.ts` | BGM・効果音（Web Audio で合成） |
+| `tools/build_assets.py` | ロゴとサブセットフォントの生成。文言に新しい漢字を足したら再実行 |
+
+## 使用ライブラリ・素材
+
+- [three.js](https://threejs.org/) (MIT)
+- [Mochiy Pop One](https://fonts.google.com/specimen/Mochiy+Pop+One) (SIL OFL 1.1、`src/assets/mochiy-pop-one.OFL.txt`)
