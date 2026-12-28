@@ -23,6 +23,22 @@
     <canvas id="stage" aria-label="ゲーム画面"></canvas>
 
     <div id="loading">屋台を準備中…</div>
+    <script>
+      // 1%の確率で、いつもと違う読み込みメッセージを出す
+      if (Math.random() < 0.01) {
+        const rare = [
+          '店主がつまみ食い中…',
+          'カステラの機嫌をとっています…',
+          'カステラに飛び方を教えています…',
+          '芝生を1本ずつ植えています…',
+          'タコを屋根にのせています…',
+          '金魚の点呼をとっています…',
+          '肩をあたためています…',
+          '30個あるか数えています…',
+        ];
+        document.getElementById('loading').textContent = rare[Math.floor(Math.random() * rare.length)];
+      }
+    </script>
 
     <section id="title" class="screen">
       <h1><img id="logo" alt="カステラぽいぽい" /></h1>

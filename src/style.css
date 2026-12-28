@@ -47,7 +47,7 @@ body {
   place-items: center;
   background: #1b1640;
   color: var(--cream);
-  font-size: 20px;
+  font-size: min(20px, 5.4vw);
   opacity: 0;
   visibility: hidden;
   transition: opacity 0.6s, visibility 0.6s;
