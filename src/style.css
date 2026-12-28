@@ -193,6 +193,15 @@ body {
 .best-line {
   font-size: 15px;
 }
+#version {
+  position: absolute;
+  right: max(10px, env(safe-area-inset-right));
+  bottom: max(6px, env(safe-area-inset-bottom));
+  font-size: 10px;
+  color: var(--cream);
+  opacity: 0.8;
+  text-shadow: 0 1px 3px rgba(20, 5, 20, 0.95);
+}
 #sound-hint {
   font-size: 13px;
   visibility: hidden;

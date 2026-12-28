@@ -1,20 +1,12 @@
 import * as THREE from 'three';
 import type { Stage } from './stage';
-import { glowTexture, grassTexture, lanternTexture, norenTexture, rng, skyTexture, stripeTexture } from './textures';
+import { buildStalls } from './stalls';
+import { glowTexture, grassTexture, lanternTexture, rng, skyTexture } from './textures';
 
 export const LAWN_Y = -4.2;
 /** 夕闇に沈む芝生の色味 */
 const DUSK = '#7d83a6';
 
-const STALLS: [string, string, string][] = [
-  ['たこやき', '#c3202b', '#fff3dc'],
-  ['りんごあめ', '#b3264f', '#ffe9ef'],
-  ['金魚すくい', '#1f6fb5', '#eaf6ff'],
-  ['わたあめ', '#d2568f', '#fff0f7'],
-  ['やきそば', '#d9641c', '#fff3dc'],
-  ['かき氷', '#2a86a8', '#eafaff'],
-  ['射的', '#3f7d46', '#f3ffe9'],
-];
 
 /** 芝生・屋台通り・提灯・花火などの背景 */
 export class Festival {
@@ -75,7 +67,9 @@ export class Festival {
     path.position.set(0, LAWN_Y + 0.02, -28.5);
     scene.add(path);
 
-    this.buildStalls();
+    const stalls = buildStalls((color, head) => this.person(color, head));
+    stalls.position.set(0, LAWN_Y, -37);
+    scene.add(stalls);
     this.buildTrees(r);
     this.buildPeople(r);
 
@@ -206,44 +200,6 @@ export class Festival {
     scene.add(pole);
   }
 
-  private buildStalls() {
-    STALLS.forEach(([name, color, light], i) => {
-      const g = new THREE.Group();
-      const W = 7.6;
-      const mat = new THREE.MeshStandardMaterial({ color: '#7a4526', roughness: 0.8 });
-      const back = new THREE.Mesh(new THREE.PlaneGeometry(W, 5), new THREE.MeshBasicMaterial({ color: '#ffc878', toneMapped: false }));
-      back.position.set(0, 2.6, -2.2);
-      const counter = new THREE.Mesh(new THREE.BoxGeometry(W, 1.9, 1.2), new THREE.MeshStandardMaterial({ map: stripeTexture(color, light, 8), roughness: 0.8 }));
-      counter.position.set(0, 0.95, 0.6);
-      const roof = new THREE.Mesh(new THREE.BoxGeometry(W + 1, 0.14, 4.4), new THREE.MeshStandardMaterial({
-        map: stripeTexture(color, light, 7), roughness: 0.85, emissive: color, emissiveIntensity: 0.12,
-      }));
-      roof.position.set(0, 5.7, -0.1);
-      roof.rotation.x = 0.3;
-      const noren = new THREE.Mesh(new THREE.PlaneGeometry(W, 1.7), new THREE.MeshStandardMaterial({
-        map: norenTexture(name, color), emissive: '#ffffff', emissiveMap: norenTexture(name, color), emissiveIntensity: 0.55, side: THREE.DoubleSide,
-      }));
-      noren.position.set(0, 4.25, 1.75);
-      g.add(back, counter, roof, noren);
-      for (const x of [-W / 2, W / 2]) {
-        const post = new THREE.Mesh(new THREE.BoxGeometry(0.22, 5.2, 0.22), mat);
-        post.position.set(x, 2.6, 1.5);
-        g.add(post);
-      }
-      // 店先の品物と店主
-      for (let k = 0; k < 7; k++) {
-        const ball = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 8), new THREE.MeshStandardMaterial({ color: k % 2 ? color : '#ffd27a', roughness: 0.4 }));
-        ball.position.set(-2.9 + k * 0.97, 2.15, 0.7);
-        g.add(ball);
-      }
-      const keeper = this.person('#2c4a86', true);
-      keeper.position.set(Math.sin(i * 4) * 1.6, 0.9, -0.9);
-      g.add(keeper);
-      g.position.set((i - 3) * 10.2, LAWN_Y, -37);
-      this.stage.scene.add(g);
-    });
-  }
-
   private buildTrees(r: () => number) {
     const trunk = new THREE.MeshStandardMaterial({ color: '#3a241c' });
     const leaf = ['#2c4a35', '#35583a', '#28412f'].map((color) => new THREE.MeshStandardMaterial({ color, roughness: 1, flatShading: true }));
@@ -262,7 +218,8 @@ export class Festival {
     }
   }
 
-  private person(color: string, keeper = false) {
+  /** keeperHead は店主の手ぬぐいの色。省くと、参道を歩くお客さん */
+  private person(color: string, keeperHead?: string) {
     const g = new THREE.Group();
     const skin = new THREE.MeshStandardMaterial({ color: '#f2c39b', roughness: 0.8 });
     const cloth = new THREE.MeshStandardMaterial({ color, roughness: 0.9 });
@@ -272,9 +229,9 @@ export class Festival {
     obi.position.y = 1.3;
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.55, 16, 12), skin);
     head.position.y = 2.7;
-    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.6, 16, 10, 0, 7, 0, 1.75), new THREE.MeshStandardMaterial({ color: keeper ? '#ffffff' : '#2a1a18', roughness: 0.9 }));
-    hair.position.set(0, 2.76, keeper ? -0.05 : 0.08);
-    hair.rotation.x = keeper ? -0.35 : 0.2;
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.6, 16, 10, 0, 7, 0, 1.75), new THREE.MeshStandardMaterial({ color: keeperHead ?? '#2a1a18', roughness: 0.9 }));
+    hair.position.set(0, 2.76, keeperHead ? -0.05 : 0.08);
+    hair.rotation.x = keeperHead ? -0.35 : 0.2;
     g.add(body, obi, head, hair);
     return g;
   }

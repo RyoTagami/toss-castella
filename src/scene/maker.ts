@@ -188,9 +188,22 @@ export class Maker {
     pipe.rotation.z = Math.PI / 2;
     this.part(root, new THREE.CylinderGeometry(0.34, 0.34, 0.3, 18), brass, -HALF_W - 0.9, -1.5, 2.3).rotation.z = Math.PI / 2;
     this.part(root, new THREE.CylinderGeometry(0.1, 0.1, 0.7, 12), brass, -HALF_W - 0.9, -1.95, 2.3);
-    const hose = new THREE.CatmullRomCurve3([[-0.9, -2.2, 2.3], [-1, -3, 2.4], [-1.9, -3.18, 3], [-3.4, -3.18, 2.2], [-7, -3.18, 1.4]]
+    const hose = new THREE.CatmullRomCurve3([[-0.9, -2.2, 2.3], [-1, -3, 2.4], [-1.9, -3.18, 3], [-3.4, -3.18, 2.2], [-7, -3.18, 1.4],
+      [-8.6, -3.12, 1.1], [-9.5, -2.7, 0.9], [-10.2, -1.2, 0.8], [-10.9, -0.45, 0.8]]
       .map(([x, y, z]) => new THREE.Vector3(x - HALF_W, y, z)));
-    this.part(root, new THREE.TubeGeometry(hose, 40, 0.11, 10), new THREE.MeshStandardMaterial({ color: '#d9682a', roughness: 0.6 }), 0, 0, 0);
+    this.part(root, new THREE.TubeGeometry(hose, 80, 0.11, 10), new THREE.MeshStandardMaterial({ color: '#d9682a', roughness: 0.6 }), 0, 0, 0);
+
+    // テーブルの脇の芝生に立てた、ガスボンベ
+    const tank = new THREE.Group();
+    const grey = new THREE.MeshStandardMaterial({ color: '#b9bec2', metalness: 0.35, roughness: 0.45 });
+    this.part(tank, new THREE.CapsuleGeometry(0.95, 1.5, 10, 28), grey, 0, 1.85, 0);
+    this.part(tank, new THREE.CylinderGeometry(0.8, 0.8, 0.4, 28, 1, true), grey, 0, 0.75, 0);
+    this.part(tank, new THREE.CylinderGeometry(0.965, 0.965, 0.3, 28), new THREE.MeshStandardMaterial({ color: '#c3202b', roughness: 0.5 }), 0, 1.9, 0);
+    this.part(tank, new THREE.CylinderGeometry(0.17, 0.2, 0.6, 14), brass, 0, 3.6, 0);
+    this.part(tank, new THREE.CylinderGeometry(0.3, 0.3, 0.14, 18), new THREE.MeshStandardMaterial({ color: '#2f6e42', roughness: 0.5 }), 0, 3.95, 0);
+    this.part(tank, new THREE.CylinderGeometry(0.13, 0.13, 0.45, 12), brass, 0.3, 3.7, 0).rotation.z = Math.PI / 2;
+    tank.position.set(-HALF_W - 11.4, -4.2, 0.8);
+    root.add(tank);
 
     // 右の側面: 型を回すハンドル
     this.crank.position.set(HALF_W + 0.1, -0.1, 2.3);

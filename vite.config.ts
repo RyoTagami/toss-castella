@@ -1,7 +1,28 @@
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
+
+/** タイトル画面の隅に出す版。コミットのハッシュ値と日付 (日本時間) */
+function appVersion(): Plugin {
+  const git = (...args: string[]) =>
+    execFileSync('git', args, { cwd: import.meta.dirname, encoding: 'utf8', env: { ...process.env, TZ: 'Asia/Tokyo' } }).trim();
+  let version = 'dev';
+  return {
+    name: 'app-version',
+    config(_config, { command }) {
+      if (command !== 'build') return;
+      try {
+        // コミット前の変更が混ざっているときは、末尾に + を付ける
+        version = `ver. ${git('describe', '--always', '--exclude=*', '--abbrev=7', '--dirty=+')} (${git('log', '-1', '--date=format-local:%Y.%m.%d', '--format=%cd')})`;
+      } catch {
+        version = ''; // Git の管理外でビルドした場合
+      }
+    },
+    transformIndexHtml: (html) => html.replace('%APP_VERSION%', version),
+  };
+}
 
 /** 出来上がったファイルの一覧を埋め込んで、オフライン用の dist/sw.js を作る */
 function offline(): Plugin {
@@ -31,5 +52,5 @@ export default defineConfig({
   // GitHub Pages のサブパス (/toss-castella/) でも動くように相対パスにする
   base: './',
   build: { chunkSizeWarningLimit: 900 },
-  plugins: [offline()],
+  plugins: [appVersion(), offline()],
 });
