@@ -376,6 +376,15 @@ body {
   min-width: 2.3em;
 }
 
+/* 残り時間わずか */
+#hud.hurry #hud-time {
+  color: #ffd23e;
+  animation: hurry 0.5s ease-in-out infinite alternate;
+}
+@keyframes hurry {
+  to { scale: 1.12; }
+}
+
 /*
  * 縦長画面: のれんを屋台の店構えに広げ、焼き型を指の届く高さまで下げる。
  * 焼き型の高さは画面幅のおよそ47%なので、その下端が画面の7割あたりに来るようにする。
@@ -487,6 +496,9 @@ body {
   }
   #hud-time {
     min-width: 2em;
+  }
+  #hud.hurry #hud-time {
+    color: #d8202a;
   }
 }
 @keyframes lantern {

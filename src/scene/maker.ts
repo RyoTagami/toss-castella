@@ -30,8 +30,11 @@ export function lidSurfaceY(z: number) {
   return -LID_DEPTH * Math.pow(1 - Math.pow(s, 2.4), 1 / 2.4);
 }
 
-/** 焼き色の付いたベビーカステラ。上下がきつね色、合わせ目が淡い黄色 */
-function castellaGeometry() {
+/** 焼き加減の種類。-1 = 浅め、1 = こんがり */
+const BAKES = [-1, -0.6, -0.25, 0, 0.3, 0.65, 1];
+
+/** 焼き色の付いたベビーカステラ。上下がきつね色、合わせ目が淡い黄色。bake と seed で、濃さと焼きムラが変わる */
+function castellaGeometry(bake: number, seed: number) {
   const pts: THREE.Vector2[] = [];
   const N = 30;
   for (let i = 0; i <= N; i++) {
@@ -48,13 +51,17 @@ function castellaGeometry() {
   const cream = new THREE.Color('#ffe08a');
   const gold = new THREE.Color('#e39a3c');
   const brown = new THREE.Color('#a9581f');
+  const dark = new THREE.Color('#6f3412');
   const c = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
     const h = Math.abs(pos.getY(i)) / (HOLE_R * 0.9);
-    const n = 0.09 * Math.sin(pos.getX(i) * 13 + pos.getY(i) * 5) * Math.cos(pos.getZ(i) * 11);
-    const k = h + n * Math.min(1, h * 3);
+    const n = 0.09 * Math.sin(pos.getX(i) * 13 + pos.getY(i) * 5 + seed) * Math.cos(pos.getZ(i) * 11 + seed * 2);
+    // 片側だけ、少し濃く焼ける
+    const lean = 0.16 * Math.sin(pos.getX(i) * 3.2 + seed * 3) * h;
+    const k = h + (n + lean) * Math.min(1, h * 3) + bake * 0.26 * h;
     if (k < 0.5) c.lerpColors(cream, gold, THREE.MathUtils.smoothstep(k, 0.1, 0.5));
-    else c.lerpColors(gold, brown, THREE.MathUtils.smoothstep(k, 0.5, 1));
+    else if (k < 1) c.lerpColors(gold, brown, THREE.MathUtils.smoothstep(k, 0.5, 1));
+    else c.lerpColors(brown, dark, Math.min(1, (k - 1) * 1.6));
     c.toArray(colors, i * 3);
   }
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
@@ -95,10 +102,10 @@ export class Maker {
     this.root.add(this.lid);
 
     const r = rng(21);
-    const geo = castellaGeometry();
+    const bakes = BAKES.map((b, i) => castellaGeometry(b, i * 1.9));
     for (let i = 0; i < TOTAL; i++) {
       const tone = 0.9 + r() * 0.16;
-      const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+      const m = new THREE.Mesh(bakes[Math.floor(r() * bakes.length)], new THREE.MeshStandardMaterial({
         vertexColors: true, roughness: 0.62, color: new THREE.Color(tone, tone * (0.96 + r() * 0.05), tone * 0.95),
       }));
       m.castShadow = m.receiveShadow = true;

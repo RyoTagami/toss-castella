@@ -359,6 +359,11 @@ class GameAudio {
     this.slide('square', 740, 1480, 0.3, 0.12);
   }
 
+  /** 残り時間わずかの合図。最後の3秒は高く鳴らす */
+  tick(last: boolean) {
+    this.slide('square', last ? 1320 : 880, last ? 1310 : 870, 0.08, 0.09);
+  }
+
   finish() {
     if (!this.ctx) return;
     this.slide('square', 1480, 1470, 0.7, 0.07);

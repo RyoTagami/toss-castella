@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import './style.css';
 import logoUrl from './assets/logo.svg';
 import { audio } from './audio';
-import { IDEAL_DISTANCE, LID, calcScore } from './logic/rules';
+import { IDEAL_DISTANCE, LID, TIME_LIMIT, calcScore } from './logic/rules';
 import { Festival, LAWN_Y } from './scene/festival';
-import { DEPTH, FRONT_Z, HALF_W, HEIGHT, Maker, lidSurfaceY, plateHole } from './scene/maker';
+import { DEPTH, FRONT_Z, HALF_W, HEIGHT, HOLE_R, Maker, lidSurfaceY, plateHole } from './scene/maker';
 import { BAG, SCOOP, bagSlot, buildBag, buildCounter, buildScoop, scoopSlot } from './scene/props';
 import { Stage, ease, type Shot } from './scene/stage';
 import { Steam } from './scene/steam';
@@ -69,10 +69,22 @@ async function main() {
   };
 
   // ---- 常時の演出 ----
+  const HURRY = 10; // 残りがこの秒数を切ったら、せかす
+  let lastTick = HURRY + 1;
   let nextJet = 0;
   let rattle = 0;
   stage.onUpdate((dt, t) => {
-    if (toss) ui.hud(toss.left, toss.elapsed);
+    if (toss) {
+      toss.checkTime();
+      const rest = TIME_LIMIT - toss.elapsed;
+      const hurry = toss.left > 0 && rest <= HURRY;
+      ui.hud(toss.left, rest, hurry);
+      if (!hurry) lastTick = HURRY + 1;
+      else if (rest > 0 && Math.ceil(rest) < lastTick) {
+        lastTick = Math.ceil(rest);
+        audio.tick(lastTick <= 3);
+      }
+    }
     if (mode !== 'baking') return;
     nextJet -= dt;
     rattle = Math.max(0, rattle - dt * 2.2);
@@ -220,7 +232,7 @@ async function main() {
     audio.go();
     audio.play('play');
     const seconds = await phase.run();
-    ui.call('そこまで！');
+    ui.call(phase.left ? '時間切れ！' : 'そこまで！');
     audio.play(null);
     audio.finish();
     await Promise.all([phase.settled(), stage.wait(1.1)]);
@@ -231,6 +243,9 @@ async function main() {
   // ---- 袋詰め ----
   async function collect(phase: TossPhase) {
     bag.position.set(0, 0.08, 3.1);
+    // 投げ残しが袋の下にあるときは、その上にのせる
+    const under = phase.leftovers().filter((p) => Math.abs(p.x) < BAG.w / 2 + HOLE_R && Math.abs(p.z - 3.1) < BAG.d / 2 + HOLE_R);
+    if (under.length) bag.position.y = Math.max(...under.map((p) => p.y)) + HOLE_R * 0.9;
     bag.visible = true;
     ui.counter(0);
     ui.show('collect');
@@ -350,13 +365,13 @@ async function main() {
       saveBest(best);
     }
     ui.best(best);
-    ui.result(score, phase.misses, isNew);
+    ui.result(score, phase.misses, phase.left, isNew);
     const p = bag.position;
-    // 袋の中身と、こぼれたカステラを全部、パネルに隠れない範囲に収める
+    // 袋の中身と、こぼれたり投げ残したりしたカステラを全部、パネルに隠れない範囲に収める
     const shot: Shot = {
       points: [
         ...box(BAG.w / 2 + 0.2, p.y, p.y + BAG.h + 0.9, p.z - BAG.d / 2, p.z + BAG.d / 2, p.x),
-        ...phase.resting.flatMap((r) => [-0.6, 0.6].map((d) => new THREE.Vector3(r.x + d, r.y + d, r.z))),
+        ...[...phase.resting, ...phase.leftovers()].flatMap((r) => [-0.6, 0.6].map((d) => new THREE.Vector3(r.x + d, r.y + d, r.z))),
       ],
       // 芝生のカステラが蓋の陰に隠れない角度。縦長の画面は見下ろしぎみにする
       pitch: window.innerWidth > window.innerHeight ? 42 : 52,

@@ -122,15 +122,23 @@ const STALLS: Stall[] = [
       fish(g, 1, lit('#ff6a2e'), -0.2, 0.1, 0.3);
     },
     goods(g) {
-      // 水槽と、つるした金魚の袋
-      add(g, new THREE.BoxGeometry(5.4, 0.5, 1), std('#fff8e7'), 0, 0.25);
-      add(g, new THREE.BoxGeometry(5.1, 0.06, 0.8), new THREE.MeshStandardMaterial({ color: '#6fd0f0', roughness: 0.08, emissive: '#2a90b8', emissiveIntensity: 0.4 }), 0, 0.52);
-      const colors = [lit('#ff5a2a'), lit('#ff8a3a'), lit('#2a2320')];
-      row(6, 0.8, (x, i) => fish(g, 0.17, colors[i % 3], x, 0.6, (i % 2) * 0.3 - 0.1, i % 2 ? 1 : -1));
-      const bag = new THREE.MeshStandardMaterial({ color: '#bfeaff', transparent: true, opacity: 0.55, roughness: 0.05 });
-      for (const x of [-3.2, 3.2]) {
-        add(g, ball(0.4), bag, x, 0.75, 0.6);
-        fish(g, 0.16, colors[0], x, 0.7, 0.6);
+      // 水を張った水槽の中を泳ぐ金魚。水は半透明で、手前から中が見える
+      const frame = std('#fff8e7');
+      add(g, new THREE.BoxGeometry(5.5, 0.14, 1.1), frame, 0, 0.07);
+      add(g, new THREE.BoxGeometry(5.3, 1.1, 0.04), lit('#6cc8ea'), 0, 0.65, -0.48);
+      for (const x of [-2.7, 2.7]) add(g, new THREE.BoxGeometry(0.12, 1.2, 1.1), frame, x, 0.7);
+      add(g, new THREE.BoxGeometry(5.5, 0.1, 0.1), frame, 0, 1.28, 0.5);
+      const colors = [lit('#ff4a1c'), lit('#ff8a3a'), lit('#2a2320')];
+      row(7, 0.7, (x, i) => fish(g, 0.21, colors[i % 3], x, 0.42 + ((i * 2) % 3) * 0.24, (i % 2) * 0.3 - 0.1, i % 2 ? 1 : -1));
+      const water = new THREE.MeshStandardMaterial({ color: '#4fc0ea', transparent: true, opacity: 0.16, roughness: 0.05, depthWrite: false });
+      add(g, new THREE.BoxGeometry(5.28, 1, 0.94), water, 0, 0.64);
+      // のれんの裏から、ひもで吊るした金魚の袋
+      const bag = new THREE.MeshStandardMaterial({ color: '#bfeaff', transparent: true, opacity: 0.5, roughness: 0.05, depthWrite: false });
+      for (const x of [-3.25, 3.25]) {
+        fish(g, 0.17, colors[0], x, 0.72, 0.6);
+        add(g, ball(0.4), bag, x, 0.78, 0.6);
+        add(g, new THREE.ConeGeometry(0.2, 0.35, 10), bag, x, 1.25, 0.6).rotation.x = Math.PI;
+        add(g, tube(0.03, 0.03, 0.7, 6), std('#d8343a'), x, 1.5, 0.6);
       }
     },
   },

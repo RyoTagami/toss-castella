@@ -124,7 +124,8 @@ export interface Score {
   rank: string;
 }
 
-const TIME_LIMIT = 60;
+/** 制限時間 (秒) */
+export const TIME_LIMIT = 60;
 
 export function calcScore(success: number, seconds: number): Score {
   const countPoints = success * 100;

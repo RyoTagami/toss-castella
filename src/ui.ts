@@ -53,9 +53,11 @@ export const ui = {
     el('tosses').append(s);
   },
 
-  hud(left: number, seconds: number) {
+  /** seconds は残り時間。hurry の間は赤く点滅させる */
+  hud(left: number, seconds: number, hurry: boolean) {
     el('hud-left').textContent = String(left);
     el('hud-time').textContent = seconds.toFixed(1);
+    el('hud').classList.toggle('hurry', hurry);
   },
 
   counter(n: number) {
@@ -68,7 +70,7 @@ export const ui = {
     el('res-best').textContent = text;
   },
 
-  result(score: Score, misses: Record<MissReason, number>, isNew: boolean) {
+  result(score: Score, misses: Record<MissReason, number>, left: number, isNew: boolean) {
     el('res-rank').textContent = score.rank;
     el('res-total').textContent = '0';
     el('res-new').classList.toggle('show', isNew);
@@ -95,7 +97,12 @@ export const ui = {
         s.textContent = `${MISS_LABEL[k]} ${misses[k]}`;
         return s;
       });
-    el('res-misses').replaceChildren(...(detail.length ? ['こぼれた理由：', ...detail] : ['ひとつもこぼさず、お見事！']));
+    el('res-misses').replaceChildren(...(detail.length ? ['こぼれた理由：', ...detail] : left ? [] : ['ひとつもこぼさず、お見事！']));
+    if (left) {
+      const s = document.createElement('span');
+      s.textContent = `時間切れ・投げ残し ${left}個`;
+      el('res-misses').append(s);
+    }
   },
 
   total(n: number) {

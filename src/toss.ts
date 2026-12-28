@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { audio } from './audio';
 import {
-  LID, RIM, STUCK_BOOST, TOTAL, flickDirection, readFlick, resolveThrow, throwVector,
+  LID, RIM, STUCK_BOOST, TIME_LIMIT, TOTAL, flickDirection, readFlick, resolveThrow, throwVector,
   type Flick, type MissReason, type PointerSample, type ThrowResult, type Vec2,
 } from './logic/rules';
 import { LAWN_Y } from './scene/festival';
@@ -47,7 +47,7 @@ export class TossPhase {
 
   constructor(private stage: Stage, private maker: Maker, private canvas: HTMLCanvasElement) {}
 
-  /** 全部投げ終わるまで待ち、かかった秒数を返す */
+  /** 全部投げ終わるか、制限時間が来るまで待ち、かかった秒数を返す */
   async run(): Promise<number> {
     const { signal } = this.abort;
     const c = this.canvas;
@@ -68,7 +68,33 @@ export class TossPhase {
 
   /** 毎フレームのHUD更新用 */
   get elapsed() {
-    return this.running ? (performance.now() - this.startedAt) / 1000 : this.seconds;
+    return this.running ? Math.min(TIME_LIMIT, (performance.now() - this.startedAt) / 1000) : this.seconds;
+  }
+
+  /** 制限時間が来ていたら、そこで終わりにする。つかんでいたカステラは型に戻す */
+  checkTime() {
+    if (!this.running || this.elapsed < TIME_LIMIT) return;
+    this.seconds = TIME_LIMIT;
+    this.running = false;
+    for (const { index } of this.grabs.values()) this.putBack(index);
+    this.grabs.clear();
+    this.finished();
+  }
+
+  private putBack(index: number) {
+    const mesh = this.maker.castellas[index];
+    const from = mesh.position.clone();
+    const home = this.maker.home(index);
+    this.onPlate.add(index);
+    void this.stage.tween(0.16, (k) => {
+      // すぐつかみ直されたら、戻る動きは打ち切る
+      if (this.onPlate.has(index)) mesh.position.lerpVectors(from, home, k);
+    });
+  }
+
+  /** 投げ残して、まだ型にあるカステラの場所 */
+  leftovers() {
+    return [...this.onPlate].map((i) => this.maker.home(i));
   }
 
   private cellPx(i: number) {
@@ -122,6 +148,7 @@ export class TossPhase {
   }
 
   private up(e: PointerEvent) {
+    this.checkTime();
     const g = this.grabs.get(e.pointerId);
     if (!g) return;
     this.grabs.delete(e.pointerId);
@@ -135,14 +162,7 @@ export class TossPhase {
     if (!flick) {
       audio.fizzle();
       ui.popText('上へシュッ！', at.x, at.y, true);
-      const mesh = this.maker.castellas[g.index];
-      const from = mesh.position.clone();
-      const home = this.maker.home(g.index);
-      this.onPlate.add(g.index);
-      void this.stage.tween(0.16, (k) => {
-        // すぐつかみ直されたら、戻る動きは打ち切る
-        if (this.onPlate.has(g.index)) mesh.position.lerpVectors(from, home, k);
-      });
+      this.putBack(g.index);
       return;
     }
 
