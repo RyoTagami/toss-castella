@@ -96,7 +96,7 @@ export interface ThrowResult {
 }
 
 /** 蓋のふちに当たって、はね返される幅 */
-const RIM = 0.42;
+export const RIM = 0.42;
 
 /** 着地点から成否を判定する */
 export function resolveThrow(from: Vec2, v: Vec2): ThrowResult {
