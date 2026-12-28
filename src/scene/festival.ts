@@ -252,15 +252,23 @@ export class Festival {
 
   private buildEaves() {
     const wood = new THREE.MeshStandardMaterial({ color: '#7a4526', roughness: 0.7 });
+    const top = 14;
+    const bottom = LAWN_Y - 0.2; // 草の根元より下まで埋める
     for (const x of [-15, 15]) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.5, 16, 0.5), wood);
-      post.position.set(x, 6, -9);
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.5, top - bottom, 0.5), wood);
+      post.position.set(x, (top + bottom) / 2, -9);
+      post.castShadow = true;
       this.eaves.add(post);
     }
     for (const [i, x] of [-13, 13].entries()) {
       const l = this.lantern(0.95, this.maps[i]);
-      l.position.set(x, 5.4, -8.6);
-      this.eaves.add(l);
+      l.position.set(x, 5.4, -9);
+      // 柱から出した腕木に、ひもで吊るす
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.26, 0.26), wood);
+      arm.position.set(Math.sign(x) * 13.8, 7.3, -9);
+      const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.9, 6), new THREE.MeshStandardMaterial({ color: '#2a1712' }));
+      cord.position.set(x, 6.85, -9);
+      this.eaves.add(l, arm, cord);
     }
     this.stage.scene.add(this.eaves);
   }
