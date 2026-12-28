@@ -5,7 +5,7 @@ import { audio } from './audio';
 import { IDEAL_DISTANCE, LID, calcScore } from './logic/rules';
 import { Festival, LAWN_Y } from './scene/festival';
 import { DEPTH, FRONT_Z, HALF_W, HEIGHT, Maker, lidSurfaceY, plateHole } from './scene/maker';
-import { BAG, bagSlot, buildBag, buildCounter, buildScoop, scoopSlot } from './scene/props';
+import { BAG, SCOOP, bagSlot, buildBag, buildCounter, buildScoop, scoopSlot } from './scene/props';
 import { Stage, ease, type Shot } from './scene/stage';
 import { Steam } from './scene/steam';
 import { loadTextureSources } from './scene/textures';
@@ -241,26 +241,52 @@ async function main() {
     await skipRange(async () => {
       await stage.moveTo(lidShot, 1.7);
       await stage.wait(0.9);
-      // くぼみを端から順に、何回かに分けてすくう
-      const caught = [...phase.inLid].sort((a, b) => a.rest.x - b.rest.x);
-      const scoops = Math.ceil(caught.length / 10);
+      // 中央から差し込んで、右端へ、次に左端へすくう。柄がいつも蓋の内側に向くので、側板に当たらない
+      const inLid = [...phase.inLid].sort((a, b) => Math.abs(a.rest.x) - Math.abs(b.rest.x));
+      const batches = [1, -1].flatMap((dir) => {
+        const side = inLid.filter((c) => (c.rest.x >= 0 ? 1 : -1) === dir);
+        const n = Math.ceil(side.length / 15);
+        return Array.from({ length: n }, (_, k) => ({
+          dir,
+          batch: side.slice(Math.round((k * side.length) / n), Math.round(((k + 1) * side.length) / n)),
+        }));
+      });
       const z = (LID.front + LID.back) / 2;
-      const y = lidSurfaceY(z) + 0.12;
-      for (let n = 0; n < scoops; n++) {
-        const batch = caught.slice(Math.round((n * caught.length) / scoops), Math.round(((n + 1) * caught.length) / scoops));
-        const x0 = Math.max(-5.2, batch[0].rest.x - 0.6);
-        const x1 = Math.min(5.5, batch[batch.length - 1].rest.x + 0.7);
-        const start = new THREE.Vector3(x0, y, z);
+      // 底は丸いので、スコップの両わきが当たらない高さにする
+      const y = lidSurfaceY(z + SCOOP.width / 2 + 0.03) + 0.15;
+      for (const { dir, batch } of batches) {
+        const x0 = dir * batch[0].rest.x - 0.6;
+        const x1 = Math.min(LID.halfWidth, dir * batch[batch.length - 1].rest.x + 0.7);
+        // 右へすくう間は左側にまだカステラがあるので、その上をまたぐように傾ける
+        const tilt = (x: number) => {
+          if (dir < 0) return 0;
+          const p = x + 0.6;
+          const over = Math.asin(Math.min(0.89, 0.9 / Math.max(p, 0.01)));
+          return -over * (1 - THREE.MathUtils.smoothstep(p, SCOOP.length, SCOOP.length + 0.9));
+        };
+        const start = new THREE.Vector3(dir * x0, y, z);
+        const above = start.clone().setY(y + 4.5);
+        const turn = dir > 0 ? 0 : Math.PI;
+        if (scoop.visible) {
+          const from = scoop.position.clone();
+          const r = scoop.rotation.clone();
+          await stage.tween(0.35, (k) => {
+            scoop.position.lerpVectors(from, above, k);
+            scoop.rotation.set(0, THREE.MathUtils.lerp(r.y, turn, k), THREE.MathUtils.lerp(r.z, tilt(x0), k));
+          });
+        }
         scoop.visible = true;
-        scoop.rotation.set(0, 0, 0);
-        const above = start.clone().add(new THREE.Vector3(-1.5, 4.5, 0));
+        scoop.rotation.set(0, turn, tilt(x0));
         await stage.tween(0.4, (k) => scoop.position.lerpVectors(above, start, k), ease.out);
 
         audio.scrape();
         let taken = 0;
-        await stage.tween(0.75, (k) => {
-          scoop.position.set(THREE.MathUtils.lerp(x0, x1, k), y, z);
-          while (taken < batch.length && scoop.position.x > batch[taken].rest.x + 0.1) {
+        await stage.tween(0.9, (k) => {
+          const x = THREE.MathUtils.lerp(x0, x1, k);
+          scoop.position.set(dir * x, y, z);
+          scoop.rotation.z = tilt(x);
+          scoop.updateMatrixWorld();
+          while (taken < batch.length && (k === 1 || x > dir * batch[taken].rest.x + 0.1)) {
             const c = maker.castellas[batch[taken].index];
             scoop.attach(c);
             const from = c.position.clone();
@@ -273,12 +299,14 @@ async function main() {
 
         // 袋の上へ運んで、ざらざら流し込む
         const lift = scoop.position.clone();
-        const pour = bag.position.clone().add(new THREE.Vector3(-0.2, BAG.h + 1.5, 0));
+        const lean = scoop.rotation.z;
+        const pour = bag.position.clone().add(new THREE.Vector3(-0.2 * dir, BAG.h + 1.5, 0));
         await stage.tween(0.6, (k) => {
           scoop.position.lerpVectors(lift, pour, k);
           scoop.position.y += 6 * k * (1 - k);
+          scoop.rotation.z = lean * (1 - k);
         });
-        const tilt = stage.tween(0.35, (k) => (scoop.rotation.z = -0.85 * k));
+        const pouring = stage.tween(0.35, (k) => (scoop.rotation.z = -0.85 * k));
         const drops = batch.map(async (b, n) => {
           await stage.wait(0.12 + n * 0.07);
           const c = maker.castellas[b.index];
@@ -295,10 +323,10 @@ async function main() {
           }, ease.linear);
           bag.scale.set(1.03, 0.97, 1.03);
         });
-        await Promise.all([tilt, ...drops]);
+        await Promise.all([pouring, ...drops]);
         await stage.tween(0.2, (k) => bag.scale.set(1.03 - 0.03 * k, 0.97 + 0.03 * k, 1.03 - 0.03 * k));
         const away = scoop.position.clone();
-        await stage.tween(0.25, (k) => scoop.position.set(away.x - 4 * k, away.y + 2.5 * k, away.z));
+        await stage.tween(0.25, (k) => scoop.position.set(away.x - 4 * dir * k, away.y + 2.5 * k, away.z));
       }
       scoop.visible = false;
       await stage.wait(0.35);
@@ -359,7 +387,7 @@ async function main() {
   if (import.meta.env.DEV) {
     // 動作確認用
     Object.assign(window, {
-      __game: { stage, toss: () => toss, maker, screenOf: (i: number) => stage.toScreen(maker.home(i)) },
+      __game: { stage, toss: () => toss, maker, scoop, screenOf: (i: number) => stage.toScreen(maker.home(i)) },
     });
   }
 
