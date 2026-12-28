@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { norenTexture, stripeTexture } from './textures';
+import { norenTexture, rng, stripeTexture } from './textures';
+
+type Person = (color: string, head: string) => THREE.Group;
 
 /** 屋台ごとの個性。遠目にも見分けられるよう、屋根の上に大きな飾りをのせる */
 interface Stall {
@@ -14,7 +16,9 @@ interface Stall {
   /** 屋根の上の飾り。原点は中心で、半径およそ1.3 */
   sign: (g: THREE.Group) => void;
   /** 台の上の品物。y=0 が台の上面 */
-  goods: (g: THREE.Group) => void;
+  goods?: (g: THREE.Group) => void;
+  /** 台の代わりに置くもの。y=0 が地面 */
+  floor?: (g: THREE.Group, person: Person) => void;
 }
 
 const std = (color: string, roughness = 0.6) => new THREE.MeshStandardMaterial({ color, roughness });
@@ -50,6 +54,40 @@ function fish(g: THREE.Object3D, s: number, mat: THREE.Material, x: number, y: n
   f.rotation.y = turn > 0 ? 0 : Math.PI;
   f.position.set(x, y, z);
   g.add(f);
+}
+
+/** 山盛りの麺。細い麺を何本も、半球の山に沿ってからませる */
+function noodles(g: THREE.Object3D, rx: number, ry: number, rz: number, count: number, thick: number, x = 0, y = 0, z = 0) {
+  const r = rng(count * 7 + 3);
+  const mats = [lit('#a5602a', 0.4), lit('#8a4a1e', 0.4), lit('#bb7636', 0.4)];
+  add(g, new THREE.SphereGeometry(1, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2), std('#6e3a18'), x, y, z).scale.set(rx * 0.94, ry * 0.94, rz * 0.94);
+  for (let i = 0; i < count; i++) {
+    const up = 0.15 + 0.85 * r();
+    const a = r() * Math.PI * 2;
+    const flat = Math.sqrt(1 - up * up);
+    const c = new THREE.Vector3(Math.cos(a) * flat, up, Math.sin(a) * flat);
+    const u = new THREE.Vector3(r() - 0.5, r() - 0.5, r() - 0.5).cross(c).normalize();
+    const v = c.clone().cross(u);
+    const size = 0.35 + r() * 0.6;
+    const from = r() * 6;
+    const lift = 0.97 + r() * 0.1;
+    const pts = Array.from({ length: 9 }, (_, k) => {
+      const t = from + k * 0.42;
+      const p = c.clone().addScaledVector(u, Math.cos(t) * size).addScaledVector(v, Math.sin(t) * size * 0.7).normalize().multiplyScalar(lift);
+      return new THREE.Vector3(x + p.x * rx, y + Math.max(0.02, p.y) * ry, z + p.z * rz);
+    });
+    add(g, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 18, thick, 5), mats[i % 3]);
+  }
+}
+
+/** 金魚をすくう道具「ポイ」。丸い枠に白い紙を張ったもの */
+function poi(g: THREE.Object3D, r: number) {
+  const p = new THREE.Group();
+  add(p, new THREE.TorusGeometry(r, r * 0.1, 8, 32), lit('#2f8fe0'));
+  add(p, tube(r, r, r * 0.05, 32), lit('#ffffff', 0.9)).rotation.x = Math.PI / 2;
+  add(p, new THREE.CapsuleGeometry(r * 0.11, r * 0.95, 4, 8), lit('#2f8fe0'), 0, -r * 1.55);
+  g.add(p);
+  return p;
 }
 
 function target(g: THREE.Object3D, r: number, x: number, y: number, z: number) {
@@ -119,26 +157,56 @@ const STALLS: Stall[] = [
   {
     name: '金魚すくい', color: '#2f86c8', noren: '#1f6fb5', light: '#eaf7ff', roof: 'gable', keeper: { cloth: '#2b6ea6', head: '#eaf7ff' },
     sign(g) {
-      fish(g, 1, lit('#ff6a2e'), -0.2, 0.1, 0.3);
+      // 大きなポイですくった金魚
+      const p = poi(g, 1.35);
+      p.position.set(0.1, 0.45, 0);
+      p.rotation.z = 0.5;
+      fish(g, 0.78, lit('#ff4a1c'), -0.15, 0.45, 0.45);
     },
-    goods(g) {
-      // 水を張った水槽の中を泳ぐ金魚。水は半透明で、手前から中が見える
-      const frame = std('#fff8e7');
-      add(g, new THREE.BoxGeometry(5.5, 0.14, 1.1), frame, 0, 0.07);
-      add(g, new THREE.BoxGeometry(5.3, 1.1, 0.04), lit('#6cc8ea'), 0, 0.65, -0.48);
-      for (const x of [-2.7, 2.7]) add(g, new THREE.BoxGeometry(0.12, 1.2, 1.1), frame, x, 0.7);
-      add(g, new THREE.BoxGeometry(5.5, 0.1, 0.1), frame, 0, 1.28, 0.5);
-      const colors = [lit('#ff4a1c'), lit('#ff8a3a'), lit('#2a2320')];
-      row(7, 0.7, (x, i) => fish(g, 0.21, colors[i % 3], x, 0.42 + ((i * 2) % 3) * 0.24, (i % 2) * 0.3 - 0.1, i % 2 ? 1 : -1));
-      const water = new THREE.MeshStandardMaterial({ color: '#4fc0ea', transparent: true, opacity: 0.16, roughness: 0.05, depthWrite: false });
-      add(g, new THREE.BoxGeometry(5.28, 1, 0.94), water, 0, 0.64);
+    floor(g, person) {
+      // 地面に置いた、浅くて大きな「舟」。水面が見えるよう、少し手前に傾ける
+      const tub = new THREE.Group();
+      const blue = lit('#2f9fe0', 0.4);
+      add(tub, new THREE.BoxGeometry(6.6, 0.75, 3.1), blue, 0, -0.42);
+      add(tub, new THREE.BoxGeometry(6.3, 0.04, 2.8), new THREE.MeshStandardMaterial({ color: '#8fe0f6', roughness: 0.08, emissive: '#3aa8d0', emissiveIntensity: 0.45 }), 0, -0.02);
+      for (const z of [-1.5, 1.5]) add(tub, new THREE.BoxGeometry(6.8, 0.3, 0.2), blue, 0, 0.02, z);
+      for (const x of [-3.3, 3.3]) add(tub, new THREE.BoxGeometry(0.2, 0.3, 3.2), blue, x, 0.02);
+      // 水面のすぐ下を泳ぐ金魚。上から見た姿なので、平たく寝かせる
+      const colors = [lit('#ff3d14'), lit('#ff3d14'), lit('#ffffff'), lit('#ff7a2a'), lit('#2a2320')];
+      const r = rng(5);
+      for (let i = 0; i < 16; i++) {
+        const swim = new THREE.Group();
+        fish(swim, 0.24, colors[i % 5], 0, 0, 0);
+        swim.children[0].rotation.x = -Math.PI / 2;
+        swim.scale.y = 0.35;
+        swim.rotation.y = r() * Math.PI * 2;
+        swim.position.set(((i % 8) - 3.5) * 0.76 + (r() - 0.5) * 0.3, 0.03, (i < 8 ? -0.7 : 0.55) + (r() - 0.5) * 0.7);
+        tub.add(swim);
+      }
+      // お椀
+      add(tub, new THREE.SphereGeometry(0.34, 16, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), lit('#ffffff'), -0.4, 0.3, 0.3);
+      add(g, new THREE.BoxGeometry(6.2, 0.75, 2.5), std('#7a4526', 0.8), 0, 0.37, 0.8);
+      tub.position.set(0, 1.15, 0.9);
+      tub.rotation.x = 0.24;
+      g.add(tub);
+      // しゃがんですくう子どもたち
+      for (const [x, cloth, turn] of [[-2.1, '#ffd45e', 0.5], [2.2, '#ff8ab4', -0.5]] as const) {
+        const kid = person(cloth, '#2a1a18');
+        kid.scale.setScalar(0.62);
+        kid.position.set(x, 0, 3);
+        kid.rotation.y = Math.PI + turn;
+        const p = poi(g, 0.36);
+        p.position.set(x + turn * 1.5, 1.6, 1.9);
+        p.rotation.set(-0.9, 0, -turn * 1.6);
+        g.add(kid);
+      }
       // のれんの裏から、ひもで吊るした金魚の袋
       const bag = new THREE.MeshStandardMaterial({ color: '#bfeaff', transparent: true, opacity: 0.5, roughness: 0.05, depthWrite: false });
-      for (const x of [-3.25, 3.25]) {
-        fish(g, 0.17, colors[0], x, 0.72, 0.6);
-        add(g, ball(0.4), bag, x, 0.78, 0.6);
-        add(g, new THREE.ConeGeometry(0.2, 0.35, 10), bag, x, 1.25, 0.6).rotation.x = Math.PI;
-        add(g, tube(0.03, 0.03, 0.7, 6), std('#d8343a'), x, 1.5, 0.6);
+      for (const x of [-3.1, -2.2, 2.2, 3.1]) {
+        fish(g, 0.17, colors[0], x, 2.62, 1);
+        add(g, ball(0.38), bag, x, 2.68, 1);
+        add(g, new THREE.ConeGeometry(0.2, 0.35, 10), bag, x, 3.13, 1).rotation.x = Math.PI;
+        add(g, tube(0.03, 0.03, 0.7, 6), std('#d8343a'), x, 3.4, 1);
       }
     },
   },
@@ -165,25 +233,41 @@ const STALLS: Stall[] = [
   {
     name: 'やきそば', color: '#ee8a2c', noren: '#d9641c', light: '#fff3dc', roof: 'gable', keeper: { cloth: '#2a2a30', head: '#d8343a' },
     sign(g) {
-      // 皿に盛った焼きそばと、持ち上がった箸
-      add(g, tube(1.45, 1, 0.45, 24), lit('#fff8e7'), 0, -0.75);
-      const noodle = lit('#c9792e', 0.5);
+      // 白い舟皿に山盛りの焼きそば。箸で麺を持ち上げる
+      const tray = add(g, tube(1.75, 1.35, 0.5, 4), lit('#fff8e7'), 0, -0.85);
+      tray.geometry.rotateY(Math.PI / 4);
+      tray.scale.set(1.25, 1, 0.9);
+      noodles(g, 1.4, 0.95, 0.95, 70, 0.055, 0, -0.68);
+      const r = rng(9);
+      const on = (geo: THREE.BufferGeometry, mat: THREE.Material, a: number, d: number) => {
+        const m = add(g, geo, mat, Math.cos(a) * d * 1.4, -0.68 + 0.95 * Math.sqrt(1 - d * d) + 0.06, Math.sin(a) * d * 0.95);
+        m.rotation.set(d * 0.9 * Math.sin(a), r() * 3, -d * 0.9 * Math.cos(a));
+      };
+      const ginger = lit('#f0203c');
+      const nori = lit('#3f9a3a', 0.9);
+      const cabbage = lit('#cfe58a');
+      for (let i = 0; i < 9; i++) on(new THREE.BoxGeometry(0.4, 0.09, 0.09), ginger, 1.5 + (r() - 0.5), 0.2 + r() * 0.3);
+      for (let i = 0; i < 26; i++) on(new THREE.BoxGeometry(0.1, 0.05, 0.08), nori, r() * 6.3, 0.15 + r() * 0.65);
+      for (let i = 0; i < 6; i++) on(new THREE.BoxGeometry(0.34, 0.05, 0.26), cabbage, 0.3 + i * 0.5, 0.72);
+      // 箸と、箸から垂れる麺
+      const hang = [lit('#a5602a', 0.4), lit('#bb7636', 0.4)];
       for (let i = 0; i < 9; i++) {
-        const t = add(g, new THREE.TorusGeometry(0.45 + (i % 3) * 0.2, 0.13, 8, 20), noodle, Math.sin(i * 2.1) * 0.32, -0.45 + i * 0.08, Math.cos(i * 2.1) * 0.3);
-        t.rotation.set(Math.PI / 2 + Math.sin(i) * 0.5, Math.cos(i * 1.7) * 0.5, 0);
+        const x = 0.2 + i * 0.075;
+        const pts = [[x, 1.35, -0.08], [x, 1.42, 0.08], [x - 0.02, 1, 0.2], [x + 0.05, 0.5, 0.14], [x - 0.04, 0.05, 0.12]];
+        add(g, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(([a, b, c]) => new THREE.Vector3(a, b, c))), 14, 0.05, 5), hang[i % 2]);
       }
-      add(g, ball(0.24), lit('#d8202a'), 0.1, 0.38, 0.3);
-      for (const x of [0.5, 0.78]) add(g, tube(0.06, 0.04, 2.5, 8), lit('#8a3a20'), x, 0.7, 0.2).rotation.z = -0.5;
+      for (const [y, z] of [[1.3, 0.04], [1.5, 0.1]]) add(g, tube(0.075, 0.045, 2.5, 8), lit('#c8322a'), 1.15, y + 0.2, z).rotation.z = -1.35;
     },
     goods(g) {
-      // 鉄板と、パック詰めの焼きそば
-      add(g, new THREE.BoxGeometry(3.6, 0.24, 1.05), std('#26262a', 0.35), -1.3, 0.12);
-      const noodle = std('#b9682c', 0.5);
-      row(4, 0.75, (x) => (add(g, ball(0.44), noodle, x - 1.3, 0.28).scale.y = 0.55));
+      // 鉄板の焼きそばと、パック詰め
+      add(g, new THREE.BoxGeometry(3.8, 0.24, 1.05), std('#26262a', 0.35), -1.4, 0.12);
+      noodles(g, 1.5, 0.6, 0.45, 56, 0.045, -1.4, 0.24);
       const pack = std('#fdfdf6', 0.3);
-      for (const [x, y] of [[1.4, 0.18], [2.6, 0.18], [2, 0.56]]) {
-        add(g, new THREE.BoxGeometry(1.05, 0.32, 0.75), pack, x, y);
-        add(g, new THREE.BoxGeometry(0.8, 0.08, 0.55), noodle, x, y + 0.18);
+      const ginger = lit('#f0203c');
+      for (const [x, y] of [[1.4, 0.12], [2.7, 0.12]]) {
+        add(g, new THREE.BoxGeometry(1.15, 0.24, 0.8), pack, x, y);
+        noodles(g, 0.48, 0.32, 0.33, 12, 0.04, x, y + 0.12);
+        add(g, new THREE.BoxGeometry(0.2, 0.08, 0.12), ginger, x + 0.1, y + 0.45, 0.08);
       }
     },
   },
@@ -235,10 +319,11 @@ const STALLS: Stall[] = [
 
 const W = 7.6;
 
-function buildStall(s: Stall, i: number, person: (color: string, head: string) => THREE.Group) {
+function buildStall(s: Stall, i: number, person: Person) {
   const g = new THREE.Group();
   add(g, new THREE.PlaneGeometry(W, 5), new THREE.MeshBasicMaterial({ color: '#ffc878', toneMapped: false }), 0, 2.6, -2.2);
-  add(g, new THREE.BoxGeometry(W, 1.9, 1.2), new THREE.MeshStandardMaterial({ map: stripeTexture(s.color, s.light, 8), roughness: 0.8 }), 0, 0.95, 0.6);
+  if (s.floor) s.floor(g, person);
+  else add(g, new THREE.BoxGeometry(W, 1.9, 1.2), new THREE.MeshStandardMaterial({ map: stripeTexture(s.color, s.light, 8), roughness: 0.8 }), 0, 0.95, 0.6);
 
   const cloth = new THREE.MeshStandardMaterial({ map: stripeTexture(s.color, s.light, 7), roughness: 0.85, emissive: s.color, emissiveIntensity: 0.12 });
   if (s.roof === 'slope') {
@@ -265,7 +350,7 @@ function buildStall(s: Stall, i: number, person: (color: string, head: string) =
   s.sign(sign);
   sign.position.set(0, s.roof === 'gable' ? 7.7 : 7.3, 0.6);
   const goods = new THREE.Group();
-  s.goods(goods);
+  s.goods?.(goods);
   goods.position.set(0, 1.9, 0.6);
   const keeper = person(s.keeper.cloth, s.keeper.head);
   keeper.position.set(Math.sin(i * 4) * 1.6, 0.9, -0.9);
@@ -289,7 +374,7 @@ function merge(g: THREE.Group) {
 }
 
 /** 参道の向こうに並ぶ屋台。原点は列の中央の地面 */
-export function buildStalls(person: (color: string, head: string) => THREE.Group) {
+export function buildStalls(person: Person) {
   const all = new THREE.Group();
   STALLS.forEach((s, i) => {
     const g = merge(buildStall(s, i, person));
