@@ -1,13 +1,17 @@
 import * as THREE from 'three';
 import { audio } from './audio';
 import {
-  LID, TOTAL, readFlick, resolveThrow, throwVector,
+  LID, TOTAL, flickDirection, readFlick, resolveThrow, throwVector,
   type MissReason, type PointerSample, type ThrowResult,
 } from './logic/rules';
 import { LAWN_Y } from './scene/festival';
 import { HOLE_R, lidSurfaceY, plateHole, type Maker } from './scene/maker';
+import { COUNTER_Y } from './scene/props';
 import { ease, type Stage } from './scene/stage';
 import { ui } from './ui';
+
+/** 手前のテーブルにある、うちわ (面と柄) と小皿の [x, z, 半径] */
+const TABLE_PROPS = [[-2.6, 10.2, 1.75], [-1.2, 12.7, 1.2], [2.6, 10.6, 1.5]] as const;
 
 interface Grab {
   index: number;
@@ -18,7 +22,7 @@ interface Grab {
 export class TossPhase {
   /** 蓋に入ったカステラ */
   readonly inLid: { index: number; rest: THREE.Vector3 }[] = [];
-  readonly misses: Record<MissReason, number> = { over: 0, short: 0, side: 0, rim: 0 };
+  readonly misses: Record<MissReason, number> = { over: 0, short: 0, side: 0, rim: 0, down: 0 };
   left = TOTAL;
   private onPlate = new Set(Array.from({ length: TOTAL }, (_, i) => i));
   private grabs = new Map<number, Grab>();
@@ -102,8 +106,8 @@ export class TossPhase {
     const first = g.samples[0];
     const home = plateHole(g.index);
     const dx = THREE.MathUtils.clamp((e.clientX - first.x) / cell, -0.6, 0.6);
-    const dz = THREE.MathUtils.clamp((e.clientY - first.y) / cell, -1.2, 0.5);
-    this.maker.castellas[g.index].position.set(home.x + dx, 0.5 - dz * 0.3, home.z + dz);
+    const dz = THREE.MathUtils.clamp((e.clientY - first.y) / cell, -1.2, 1);
+    this.maker.castellas[g.index].position.set(home.x + dx, 0.5 + Math.abs(dz) * 0.3, home.z + dz);
   }
 
   private up(e: PointerEvent) {
@@ -114,7 +118,8 @@ export class TossPhase {
     if (e.type === 'pointerup' && (last.x !== e.clientX || last.y !== e.clientY)) {
       g.samples.push({ x: e.clientX, y: e.clientY, t: e.timeStamp });
     }
-    const flick = readFlick(g.samples, e.timeStamp);
+    // OSの操作などで中断された場合は、投げずに元へ戻す
+    const flick = e.type === 'pointerup' ? readFlick(g.samples, e.timeStamp) : null;
     const at = this.stage.toScreen(this.maker.castellas[g.index].position);
     if (!flick) {
       audio.fizzle();
@@ -131,12 +136,16 @@ export class TossPhase {
     }
 
     const home = plateHole(g.index);
-    const v = throwVector(flick, this.cellPx(g.index));
-    const result = resolveThrow(home, v);
+    const direction = flickDirection(flick);
+    const sign = Math.sign(flick.vx) || 1;
+    const result: ThrowResult =
+      direction === 'up' ? resolveThrow(home, throwVector(flick, this.cellPx(g.index)))
+      : direction === 'side' ? { landing: { x: sign * 9, z: -7 }, miss: 'side' }
+      : { landing: { x: home.x + (flick.vx / Math.abs(flick.up)) * 4, z: 9 }, miss: 'down' };
     if (result.miss) this.misses[result.miss]++;
     audio.toss(TOTAL - this.left);
-    ui.popText('ぽいっ', at.x, at.y);
-    this.flights.push(this.fly(g.index, result));
+    ui.popText(direction === 'down' ? 'ぽろっ' : 'ぽいっ', at.x, at.y);
+    this.flights.push(direction === 'side' ? this.flySideways(g.index, result, sign) : this.fly(g.index, result));
 
     if (--this.left === 0) {
       this.seconds = this.elapsed;
@@ -170,16 +179,93 @@ export class TossPhase {
       await this.arc(mesh, rest, 0.4, 0.28, 0.35);
       return;
     }
-    const rest = this.restingPlace(r.landing);
+    if (r.miss === 'down') {
+      await this.dropOnTable(mesh, r.landing.x, 0.5);
+      return;
+    }
+    if (r.miss === 'short') {
+      await this.bounceBack(mesh, r.landing);
+      return;
+    }
+    const rest = this.lawnPlace(r.landing);
     if (r.miss === 'over' || r.miss === 'side') {
       await this.arc(mesh, rest, 3.6, 0.8, 3);
     } else {
-      // 蓋のふちや本体に当たって、大きくはねる
+      // 蓋のふちに当たって、大きくはねる
       await this.arc(mesh, land, 2.4, 0.45, 1.5);
       await this.arc(mesh, rest, 3.4, 0.75, 2.5);
     }
+    await this.rollOnLawn(mesh, rest);
+  }
+
+  private async rollOnLawn(mesh: THREE.Mesh, rest: THREE.Vector3) {
     const roll = rest.clone().add(new THREE.Vector3(0, 0, -0.45));
     await this.arc(mesh, roll, 0.45, 0.25, 0.4);
+  }
+
+  /** 横へのスワイプ: 真横へ飛び出し、弧を描いて芝生へ落ちる */
+  private async flySideways(index: number, r: ThrowResult, sign: number) {
+    const mesh = this.maker.castellas[index];
+    const from = mesh.position.clone();
+    const rest = this.lawnPlace(r.landing);
+    const curve = new THREE.CubicBezierCurve3(
+      from,
+      new THREE.Vector3(from.x + sign * 7, 3.5, from.z - 0.5),
+      new THREE.Vector3(sign * 13, 4, -7),
+      rest,
+    );
+    const q0 = mesh.quaternion.clone();
+    const q = new THREE.Quaternion();
+    const axis = new THREE.Vector3(0, 0, -sign);
+    await this.stage.tween(1, (k) => {
+      curve.getPoint(k, mesh.position);
+      mesh.quaternion.copy(q.setFromAxisAngle(axis, k * Math.PI * 7)).multiply(q0);
+    }, ease.linear);
+    await this.rollOnLawn(mesh, rest);
+  }
+
+  /** 届かなかった: ちょうつがいにコツンと当たって手前へはね返り、テーブルに転がり落ちる */
+  private async bounceBack(mesh: THREE.Mesh, landing: { x: number; z: number }) {
+    const x = THREE.MathUtils.clamp(landing.x, -5, 5);
+    if (landing.z > 1) {
+      // かなり弱いときは、焼き型の上で一度はずむ
+      await this.arc(mesh, new THREE.Vector3(x, 0.75, landing.z), 1.3, 0.32, 0.8);
+      audio.bump(true);
+      await this.arc(mesh, new THREE.Vector3(x, 0.5, 0.45), 0.7, 0.24, 0.5);
+    } else {
+      await this.arc(mesh, new THREE.Vector3(x, 0.5, 0.45), 1.9, 0.42, 1.2);
+    }
+    audio.bump(true);
+    const drift = (Math.random() - 0.5) * 1.2;
+    // 開いた上型の上で、もう一度はずむ
+    await this.arc(mesh, new THREE.Vector3(x + drift * 0.6, 0.85, 5.6), 1.5, 0.46, 1.1);
+    audio.bump(true);
+    await this.dropOnTable(mesh, x + drift, 0.9);
+  }
+
+  private async dropOnTable(mesh: THREE.Mesh, x: number, height: number) {
+    const rest = this.tablePlace(x);
+    const hit = rest.clone().setZ(rest.z - 0.7);
+    await this.arc(mesh, hit, height, 0.45, 1.2);
+    audio.bump(false);
+    await this.arc(mesh, rest, 0.45, 0.24, 0.4);
+  }
+
+  /** テーブル上の、小物や先客と重ならない場所 */
+  private tablePlace(x: number) {
+    const p = new THREE.Vector3();
+    for (let tries = 0; tries < 60; tries++) {
+      const spread = 1 + tries * 0.12; // 混んできたら、探す範囲を広げる
+      p.set(
+        THREE.MathUtils.clamp(x + (Math.random() - 0.5) * 2 * spread, -5, 5),
+        COUNTER_Y + HOLE_R * 0.95,
+        8.7 + Math.random() * Math.min(5, 1.2 * spread),
+      );
+      const clear = TABLE_PROPS.every(([px, pz, r]) => Math.hypot(p.x - px, p.z - pz) > r + HOLE_R);
+      if (clear && this.resting.every((o) => o.distanceTo(p) > 0.95)) break;
+    }
+    this.resting.push(p);
+    return p.clone();
   }
 
   /** 蓋のくぼみの底へ転がり、先客と重ならない所に落ち着く */
@@ -203,8 +289,8 @@ export class TossPhase {
     }
   }
 
-  /** 失敗したカステラは、必ず蓋の後ろの芝生に転がる */
-  private restingPlace(landing: { x: number; z: number }) {
+  /** 蓋の後ろの芝生の、先客と重ならない場所 */
+  private lawnPlace(landing: { x: number; z: number }) {
     const p = new THREE.Vector3();
     for (let tries = 0; tries < 40; tries++) {
       p.set(

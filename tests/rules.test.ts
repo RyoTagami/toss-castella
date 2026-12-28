@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  COLS, IDEAL_DISTANCE, TOTAL, calcScore, holeX, plateZ, readFlick, resolveThrow, throwVector,
+  COLS, IDEAL_DISTANCE, TOTAL, calcScore, holeX, plateZ, flickDirection, readFlick, resolveThrow, throwVector,
 } from '../src/logic/rules';
 
 const origin = (i: number) => ({ x: holeX(i % COLS), z: plateZ(Math.floor(i / COLS)) });
@@ -14,11 +14,20 @@ describe('readFlick', () => {
     expect(f.up).toBeCloseTo(1400, 0);
     expect(f.vx).toBeCloseTo(0);
   });
-  it('タップ・下向き・止めてから離した場合は投げない', () => {
+  it('タップ・止めてから離した場合は投げない', () => {
     expect(readFlick([{ x: 0, y: 0, t: 0 }], 10)).toBeNull();
     expect(readFlick(stroke(0, 5, 100), 105)).toBeNull();
-    expect(readFlick(stroke(0, -140, 100), 105)).toBeNull();
+    expect(readFlick(stroke(20, 0, 100), 105)).toBeNull();
     expect(readFlick(stroke(0, 140, 100), 300)).toBeNull();
+  });
+  it('上・横・下を区別する', () => {
+    const dir = (dx: number, dy: number) => flickDirection(readFlick(stroke(dx, dy, 100), 105)!);
+    expect(dir(0, 140)).toBe('up');
+    expect(dir(-90, 100)).toBe('up');
+    expect(dir(140, 0)).toBe('side');
+    expect(dir(-140, -30)).toBe('side');
+    expect(dir(0, -140)).toBe('down');
+    expect(dir(60, -140)).toBe('down');
   });
   it('移動イベントが間引かれても読める', () => {
     expect(readFlick([{ x: 0, y: 300, t: 0 }, { x: 0, y: 100, t: 150 }], 155)).not.toBeNull();

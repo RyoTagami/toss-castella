@@ -393,9 +393,10 @@ export class Maker {
       return row * COLS + (row % 2 ? COLS - 1 - (i % COLS) : i % COLS);
     });
     await stage.tween(dur, (k) => {
-      const f = k * (TOTAL - 1);
+      // 最後の穴の上でも、満タンになるまで注ぎきる
+      const f = k * (TOTAL - 0.5);
       const n = Math.min(Math.floor(f), TOTAL - 2);
-      const u = ease.inOut(ease.inOut(f - n));
+      const u = ease.inOut(ease.inOut(Math.min(1, f - n)));
       d.position.lerpVectors(plateHole(order[n]), plateHole(order[n + 1]), u).setY(1.1);
       d.rotation.z = Math.sin(f * Math.PI * 2) * 0.05;
       const s = 0.7 + 0.5 * Math.abs(Math.cos(f * Math.PI));

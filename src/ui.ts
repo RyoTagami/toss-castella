@@ -9,6 +9,7 @@ const MISS_LABEL: Record<MissReason, string> = {
   short: '届かず',
   side: '横にそれた',
   rim: 'ふちではねた',
+  down: '手前に落ちた',
 };
 
 export const ui = {

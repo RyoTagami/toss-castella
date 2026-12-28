@@ -286,6 +286,13 @@ class GameAudio {
     this.burst('bandpass', 700, 2600, 0.18, 0.2, 0.01);
   }
 
+  /** 目の前で台や金具に当たった音。蓋の側の成否には使わない */
+  bump(metal: boolean) {
+    if (!this.ctx) return;
+    this.slide('sine', metal ? 330 : 190, metal ? 210 : 90, 0.11, 0.4);
+    if (metal) this.slide('triangle', 1480, 1400, 0.16, 0.08);
+  }
+
   fizzle() {
     this.slide('sine', 300, 170, 0.14, 0.25);
   }

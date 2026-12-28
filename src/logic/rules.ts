@@ -35,9 +35,11 @@ export interface Flick {
 const SAMPLE_WINDOW_MS = 90;
 const HOLD_MS = 80;
 const MIN_TRAVEL_PX = 16;
-const MIN_UP_SPEED = 170;
+/** 横や下は、指がすべっただけで失敗にならないよう少し厳しめにする */
+const MIN_STRAY_TRAVEL_PX = 24;
+const MIN_SPEED = 170;
 
-/** 指の軌跡からフリックを読み取る。弱すぎる・上向きでない場合は null */
+/** 指の軌跡からフリックを読み取る。動きが小さい・止めてから離した場合は null */
 export function readFlick(samples: PointerSample[], releasedAt: number): Flick | null {
   const last = samples[samples.length - 1];
   if (!last || samples.length < 2 || releasedAt - last.t > HOLD_MS) return null;
@@ -47,8 +49,16 @@ export function readFlick(samples: PointerSample[], releasedAt: number): Flick |
   const first = samples[i];
   const dt = Math.max(last.t - first.t, 8) / 1000;
   const flick = { vx: (last.x - first.x) / dt, up: (first.y - last.y) / dt };
-  if (first.y - last.y < MIN_TRAVEL_PX || flick.up < MIN_UP_SPEED) return null;
+  const minTravel = flickDirection(flick) === 'up' ? MIN_TRAVEL_PX : MIN_STRAY_TRAVEL_PX;
+  if (Math.hypot(last.x - first.x, last.y - first.y) < minTravel) return null;
+  if (Math.hypot(flick.vx, flick.up) < MIN_SPEED) return null;
   return flick;
+}
+
+/** 真上から左右60度までが「上」、120度より先が「下」、その間が「横」 */
+export function flickDirection(flick: Flick): 'up' | 'side' | 'down' {
+  const angle = Math.abs(Math.atan2(flick.vx, flick.up));
+  return angle <= Math.PI / 3 ? 'up' : angle <= (Math.PI * 2) / 3 ? 'side' : 'down';
 }
 
 const REFERENCE_SPEED = 1400;
@@ -60,7 +70,7 @@ export interface Vec2 {
 }
 
 /**
- * フリック → 飛ぶ量 (マス)。人の力加減のばらつきを吸収するため、
+ * 上向きのフリック → 飛ぶ量 (マス)。人の力加減のばらつきを吸収するため、
  * 速さは指数で圧縮し、横ずれも弱める。cellPx は画面上の1マスの大きさ。
  */
 export function throwVector(flick: Flick, cellPx: number): Vec2 {
@@ -71,7 +81,7 @@ export function throwVector(flick: Flick, cellPx: number): Vec2 {
   return { x: Math.sin(angle) * distance, z: -Math.cos(angle) * distance };
 }
 
-export type MissReason = 'over' | 'short' | 'side' | 'rim';
+export type MissReason = 'over' | 'short' | 'side' | 'rim' | 'down';
 
 export interface ThrowResult {
   /** 最初に落ちる地点 */
