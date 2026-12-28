@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { COLS, LID, STUCK_CHANCE, TOTAL, holeX, plateZ } from '../logic/rules';
+import { COLS, LID, TOTAL, holeX, plateZ } from '../logic/rules';
 import { ease, type Stage } from './stage';
 import { lidTexture, punchedTexture, rng } from './textures';
 
@@ -61,8 +61,13 @@ function castellaGeometry() {
   return geo;
 }
 
+/** 焼き色に掛け合わせる色。こげる直前と、こげた後 */
+const BROWNED = new THREE.Color('#b57445');
+const BURNT = new THREE.Color('#5a3d33');
+
 export class Maker {
-  readonly castellas: THREE.Mesh[] = [];
+  readonly castellas: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[] = [];
+  private tones: THREE.Color[] = [];
   readonly root = new THREE.Group();
   /** 上型のほうにくっついたカステラの番号 */
   readonly stuck = new Set<number>();
@@ -103,6 +108,7 @@ export class Maker {
       }));
       m.castShadow = m.receiveShadow = true;
       this.castellas.push(m);
+      this.tones.push(m.material.color.clone());
       stage.scene.add(m);
     }
 
@@ -349,9 +355,9 @@ export class Maker {
     await this.stage.tween(0.7, (k) => this.setMold(k), ease.bounce);
   }
 
-  async openMold() {
+  async openMold(stuckChance: number) {
     for (let i = 0; i < TOTAL; i++) {
-      if (Math.random() >= STUCK_CHANCE) continue;
+      if (Math.random() >= stuckChance) continue;
       this.stuck.add(i);
       this.mold.attach(this.castellas[i]);
     }
@@ -365,6 +371,14 @@ export class Maker {
     if (!this.stuck.has(i)) return p;
     const r = MOLD_HINGE_Z - p.z;
     return p.set(p.x, 0.03 + r * Math.sin(-MOLD_OPEN), MOLD_HINGE_Z + r * Math.cos(MOLD_OPEN));
+  }
+
+  /** 焼き色を変える。0 = ちょうどよい、1 = こげる直前 */
+  bake(i: number, k: number, burnt = false) {
+    const { color } = this.castellas[i].material;
+    color.copy(this.tones[i]);
+    if (burnt) color.multiply(BURNT);
+    else color.multiply(new THREE.Color(1, 1, 1).lerp(BROWNED, k));
   }
 
   turnCrank(angle: number) {
@@ -391,6 +405,7 @@ export class Maker {
       c.rotation.set(0, i * 1.7, 0);
       c.scale.setScalar(1);
       c.visible = false;
+      this.bake(i, 0);
     });
     this.batter.forEach((b) => (b.visible = false));
   }

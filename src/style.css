@@ -153,6 +153,30 @@ body {
   display: block;
 }
 
+[data-mode='easy'] .hard-only,
+[data-mode='easy'] .hard-badge,
+[data-mode='hard'] .easy-only {
+  display: none !important;
+}
+.btn.hard {
+  background: linear-gradient(#7b4bb8, #4d2a86);
+  box-shadow: 0 5px 0 #2a1350, 0 9px 18px rgba(20, 5, 20, 0.35);
+}
+.btn.hard:active {
+  box-shadow: 0 1px 0 #2a1350, 0 3px 8px rgba(20, 5, 20, 0.35);
+}
+.hard-badge {
+  display: inline-block;
+  vertical-align: middle;
+  margin: 0 8px;
+  padding: 4px 10px 5px;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--cream);
+  background: #5d3699;
+  border-radius: 999px;
+}
+
 /* ---- タイトル ---- */
 #title {
   display: flex;
@@ -181,6 +205,22 @@ body {
   gap: 12px;
   color: var(--cream);
   text-shadow: 0 2px 6px rgba(20, 5, 20, 0.9);
+}
+.modes {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: clamp(10px, 3vw, 24px);
+}
+.modes > div {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+}
+.modes .btn.big {
+  width: min(44vw, 230px);
+  padding-inline: 0;
+  font-size: clamp(20px, 6.2vw, 28px);
 }
 #btn-start {
   animation: pulse 1.6s ease-in-out infinite;
@@ -360,6 +400,47 @@ body {
   min-width: 2.3em;
 }
 
+/* 風向計 */
+.wind-gauge {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  --wind: #9fe3ff;
+}
+.wind-gauge[data-level='calm'] { --wind: #e8e2d2; }
+.wind-gauge[data-level='fresh'] { --wind: #ffd23e; }
+.wind-gauge[data-level='strong'] { --wind: #ff8a4a; }
+.wind-gauge svg {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  fill: var(--wind);
+  stroke: #2a1712;
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  rotate: var(--angle);
+}
+.wind-gauge[data-level='calm'] svg { opacity: 0.35; }
+.wind-gauge em {
+  display: block;
+  font-style: normal;
+  font-size: 13px;
+  white-space: nowrap;
+  min-width: 6em;
+}
+.wind-gauge strong {
+  font-size: 22px;
+  font-weight: 400;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.wind-gauge small { font-size: 12px; margin-left: 3px; }
+.wind-gauge.changing em { color: var(--gold); }
+.wind-gauge.changing svg { animation: blink 0.3s infinite alternate; }
+@keyframes blink {
+  to { opacity: 0.35; }
+}
+
 /*
  * 縦長画面: のれんを屋台の店構えに広げ、焼き型を指の届く高さまで下げる。
  * 焼き型の高さは画面幅のおよそ47%なので、その下端が画面の7割あたりに来るようにする。
@@ -390,6 +471,8 @@ body {
     height: 100%;
     min-height: 0;
   }
+  /* 音のボタンと重ならないようにする */
+  .title-foot { margin-bottom: 52px; }
   .awning {
     position: absolute;
     inset: 0 0 auto;
@@ -421,7 +504,22 @@ body {
     min-height: 0;
     object-fit: contain;
   }
+  .hud-items .wind-gauge { display: none; }
+  .signboard .wind-gauge {
+    width: 50vw;
+    height: 100%;
+    min-height: 0;
+    justify-content: center;
+    gap: 3vw;
+    color: var(--cream);
+    text-shadow: 0 2px 4px rgba(40, 10, 0, 0.7);
+  }
+  .signboard .wind-gauge svg { width: min(21vw, 100%); height: min(21vw, 100%); }
+  .signboard .wind-gauge em { font-size: 4.2vw; }
+  .signboard .wind-gauge strong { font-size: 9.5vw; }
+  .signboard .wind-gauge small { font-size: 3.6vw; }
   .lantern {
+    rotate: calc(var(--sway, 0deg) * -1);
     flex: none;
     display: grid;
     place-items: center;
@@ -633,7 +731,9 @@ body {
 @media (max-height: 480px) {
   .btn.big { font-size: 21px; padding: 12px 40px 14px; }
   #title { padding-block: 8px; }
-  .title-foot { gap: 5px; }
+  .modes > div { gap: 4px; }
+  .modes .btn.big { font-size: 20px; width: 170px; }
+  .best-line { font-size: 13px; }
   .panel { padding: 10px 16px 12px; border-width: 4px; }
   .demo { display: none; }
   #howto h2 { font-size: 19px; }

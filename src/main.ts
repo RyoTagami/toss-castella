@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import './style.css';
 import logoUrl from './assets/logo.svg';
 import { audio } from './audio';
-import { IDEAL_DISTANCE, LID, calcScore } from './logic/rules';
+import { IDEAL_DISTANCE, LID, STUCK_CHANCE, calcScore, type Mode } from './logic/rules';
+import { Wind } from './logic/wind';
+import { Confetti } from './scene/confetti';
 import { Festival, LAWN_Y } from './scene/festival';
 import { DEPTH, FRONT_Z, HALF_W, HEIGHT, Maker, lidSurfaceY, plateHole } from './scene/maker';
 import { BAG, SCOOP, bagSlot, buildBag, buildCounter, buildScoop, scoopSlot } from './scene/props';
@@ -56,24 +58,32 @@ async function main() {
   buildCounter(stage.scene);
   const maker = new Maker(stage);
   const steam = new Steam(stage);
+  const confetti = new Confetti(stage);
   const bag = buildBag();
   const scoop = buildScoop();
   stage.scene.add(bag, scoop);
 
-  let mode: 'title' | 'baking' | 'other' = 'title';
+  let scene: 'title' | 'baking' | 'other' = 'title';
+  let mode: Mode = 'easy';
   let toss: TossPhase | null = null;
-  let best = loadBest();
-  ui.best(best);
+  const bests = { easy: loadBest('easy'), hard: loadBest('hard') };
   festival.onFirework = () => {
-    if (mode === 'title') audio.firework();
+    if (scene === 'title') audio.firework();
   };
 
   // ---- 常時の演出 ----
   let nextJet = 0;
   let rattle = 0;
   stage.onUpdate((dt, t) => {
-    if (toss) ui.hud(toss.left, toss.elapsed);
-    if (mode !== 'baking') return;
+    if (toss) {
+      toss.update(dt);
+      ui.hud(toss.left, toss.elapsed);
+      if (toss.wind) {
+        ui.wind(toss.wind.current, toss.wind.changing);
+        festival.setWind(toss.wind.current);
+      }
+    }
+    if (scene !== 'baking') return;
     nextJet -= dt;
     rattle = Math.max(0, rattle - dt * 2.2);
     maker.turnCrank(t * 2.4);
@@ -122,7 +132,8 @@ async function main() {
 
   // ---- タイトル ----
   async function title() {
-    mode = 'title';
+    scene = 'title';
+    ui.titleBest(bests);
     resetWorld();
     maker.showCastellas();
     festival.eaves.visible = true;
@@ -153,7 +164,11 @@ async function main() {
     };
     [3, 16, 28, 7, 11, 24].forEach((i, n) => void demo(i, 0.4 + n * 0.45));
 
-    await ui.clicked('btn-start');
+    mode = await Promise.race([
+      ui.clicked('btn-start').then(() => 'easy' as const),
+      ui.clicked('btn-hard').then(() => 'hard' as const),
+    ]);
+    ui.mode(mode);
     alive = false;
     audio.unlock();
     audio.click();
@@ -161,7 +176,7 @@ async function main() {
 
   // ---- 開始演出 → 操作説明 ----
   async function intro() {
-    mode = 'other';
+    scene = 'other';
     ui.show('intro');
     resetWorld();
     festival.eaves.visible = false;
@@ -184,24 +199,30 @@ async function main() {
       maker.showCastellas();
       await stage.moveTo(SHOTS.howto, 0.8);
     });
-    mode = 'baking';
+    scene = 'baking';
     audio.setSizzle(true);
     ui.show('howto');
     await ui.clicked('btn-ready');
-    mode = 'other';
+    scene = 'other';
     audio.setSizzle(false);
     audio.click();
   }
 
   // ---- 本番 ----
   async function play() {
-    const phase = (toss = new TossPhase(stage, maker, canvas));
+    const phase = (toss = new TossPhase(stage, maker, canvas, mode === 'hard' ? new Wind(() => audio.gust()) : null));
+    confetti.setWind(phase.wind?.current ?? null);
+    phase.onBurn = (i) => {
+      audio.burn();
+      const at = maker.home(i).add(new THREE.Vector3(0, 0.5, 0));
+      for (let n = 0; n < 3; n++) steam.puff(at, new THREE.Vector3((Math.random() - 0.5) * 0.8, 1.6, 0), 0.9, 1.2, '#4a4040');
+    };
     ui.show('play');
     audio.creak();
     const camera = stage.moveTo(SHOTS.play, 1.1);
     await maker.openLid();
     audio.clank(0.7);
-    await maker.openMold();
+    await maker.openMold(STUCK_CHANCE[mode]);
     for (let i = 0; i < 30; i++) {
       steam.puff(plateHole(i).setY(0.4), new THREE.Vector3((Math.random() - 0.5) * 0.8, 2 + Math.random() * 2, 0), 1.3, 1.1);
     }
@@ -213,11 +234,13 @@ async function main() {
     audio.go();
     audio.play('play');
     const seconds = await phase.run();
+    confetti.setWind(null);
     ui.call('そこまで！');
     audio.play(null);
     audio.finish();
     await Promise.all([phase.settled(), stage.wait(1.1)]);
     toss = null;
+    festival.setWind(null);
     return { phase, seconds };
   }
 
@@ -336,14 +359,11 @@ async function main() {
 
   // ---- リザルト ----
   async function result(phase: TossPhase, success: number, seconds: number): Promise<'retry' | 'title'> {
-    const score = calcScore(success, seconds);
+    const score = calcScore(success, seconds, mode, phase.burntInLid);
+    const best = bests[mode];
     const isNew = score.total > 0 && (!best || score.total > best.total);
-    if (isNew) {
-      best = { total: score.total, success, seconds };
-      saveBest(best);
-    }
-    ui.best(best);
-    ui.result(score, phase.misses, isNew);
+    if (isNew) saveBest(mode, (bests[mode] = { total: score.total, success, seconds }));
+    ui.result(score, phase.misses, isNew, bests[mode]);
     const p = bag.position;
     // 袋の中身と、こぼれたカステラを全部、パネルに隠れない範囲に収める
     const shot: Shot = {
@@ -373,7 +393,7 @@ async function main() {
     audio.drumroll(0.9);
     await stage.tween(0.95, (k) => ui.total(score.total * k), ease.out);
     if (!left) {
-      if (success > 0) audio.fanfare(score.total >= 3800);
+      if (success > 0) audio.fanfare(score.great);
       else audio.sad();
       window.setTimeout(() => {
         if (!left) audio.play('result');

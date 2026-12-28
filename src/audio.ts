@@ -293,6 +293,19 @@ class GameAudio {
     if (metal) this.slide('triangle', 1480, 1400, 0.16, 0.08);
   }
 
+  /** 「ヒュー」: もうすぐ風が変わる合図 */
+  gust() {
+    this.burst('bandpass', 500, 1700, 0.9, 0.5, 0, 2.5);
+    this.slide('sine', 780, 1320, 0.7, 0.07);
+    this.slide('sine', 1320, 900, 0.5, 0.05, 0.6);
+  }
+
+  /** カステラがこげた「じゅっ」 */
+  burn() {
+    this.burst('highpass', 4200, 2200, 0.3, 0.12);
+    this.slide('sine', 260, 150, 0.18, 0.12);
+  }
+
   fizzle() {
     this.slide('sine', 300, 170, 0.14, 0.25);
   }

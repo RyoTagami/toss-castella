@@ -19,7 +19,7 @@
     <meta name="apple-mobile-web-app-title" content="カステラぽいぽい" />
     <script type="module" src="./src/main.ts"></script>
   </head>
-  <body data-screen="loading">
+  <body data-screen="loading" data-mode="easy">
     <canvas id="stage" aria-label="ゲーム画面"></canvas>
 
     <div id="loading">屋台を準備中…</div>
@@ -27,22 +27,30 @@
     <section id="title" class="screen">
       <h1><img id="logo" alt="カステラぽいぽい" /></h1>
       <div class="title-foot">
-        <button id="btn-start" class="btn big">あそぶ</button>
-        <p id="title-best" class="best-line"></p>
+        <div class="modes">
+          <div><button id="btn-start" class="btn big">かんたん</button><p id="best-easy" class="best-line"></p></div>
+          <div><button id="btn-hard" class="btn big hard">むずかしい</button><p id="best-hard" class="best-line"></p></div>
+        </div>
       </div>
     </section>
 
     <section id="howto" class="screen">
       <div class="panel">
-        <h2>あそびかた</h2>
+        <h2>あそびかた<span class="hard-badge">むずかしい</span></h2>
         <div class="demo" aria-hidden="true">
           <i class="demo-lid"></i><i class="demo-plate"></i><i class="demo-ball"></i><i class="demo-hand"></i>
         </div>
-        <ul>
+        <ul class="easy-only">
           <li>カステラをさわって、上へ<b>シュッ</b>とスワイプ！</li>
           <li>奥のフタの中に入れば成功。<b>強すぎ・弱すぎ・横ブレ</b>に注意</li>
           <li>入ったかどうかは、<b>30個ぜんぶ投げるまでヒミツ</b></li>
           <li>手前の型にくっついたカステラは、<b>強め</b>に！</li>
+        </ul>
+        <ul class="hard-only">
+          <li>投げたカステラは、<b>風に流される</b>！ のれんの矢印を見てスワイプしよう</li>
+          <li>「ヒュー」と鳴ったら、<b>風が変わる</b>合図</li>
+          <li>焼きすぎると<b>こげて</b>点数が半分に。<b>色の濃いもの</b>から先に！</li>
+          <li>手前の型に<b>くっつきやすい</b>。強めに投げよう</li>
         </ul>
         <button id="btn-ready" class="btn big">スタート</button>
       </div>
@@ -52,10 +60,11 @@
       <div class="shopfront" aria-hidden="true">
         <div class="awning"></div>
         <i class="lantern">祭</i>
-        <div class="signboard"><img id="hud-logo" alt="" /></div>
+        <div class="signboard"><img id="hud-logo" class="easy-only" alt="" /><div class="wind-gauge hard-only"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3 34 19h-8v18H14V19H6z" /></svg><div><em>追い風</em><span><strong>0.0</strong><small>m/s</small></span></div></div></div>
         <i class="lantern">祭</i>
       </div>
       <div class="hud-items">
+      <div class="wind-gauge hard-only"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3 34 19h-8v18H14V19H6z" /></svg><div><em>追い風</em><span><strong>0.0</strong><small>m/s</small></span></div></div>
       <div class="hud-item"><span>のこり</span><strong id="hud-left">30</strong><small>個</small></div>
       <div class="hud-item"><span>タイム</span><strong id="hud-time">0.0</strong><small>秒</small></div>
       </div>
@@ -68,7 +77,7 @@
     <section id="result" class="screen">
       <div class="panel">
         <p id="res-new">自己ベスト更新！</p>
-        <p id="res-rank"></p>
+        <p id="res-rank"><span class="hard-badge">むずかしい</span><span id="res-rank-name"></span></p>
         <p class="score"><strong id="res-total">0</strong><small>点</small></p>
         <dl id="res-rows"></dl>
         <p id="res-misses"></p>

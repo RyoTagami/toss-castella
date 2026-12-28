@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { audio } from './audio';
 import {
-  LID, STUCK_BOOST, TOTAL, flickDirection, readFlick, resolveThrow, throwVector,
-  type MissReason, type PointerSample, type ThrowResult,
+  BROWNING, LID, STUCK_BOOST, TOTAL, burnTimes, flickDirection, readFlick, resolveThrow, throwVector, windDrift,
+  type MissReason, type PointerSample, type ThrowResult, type Vec2,
 } from './logic/rules';
+import type { Wind } from './logic/wind';
 import { LAWN_Y } from './scene/festival';
 import { FRONT_Z, HOLE_R, deckY, lidSurfaceY, type Maker } from './scene/maker';
 import { COUNTER_Y } from './scene/props';
@@ -32,10 +33,17 @@ export class TossPhase {
   private startedAt = 0;
   private seconds = 0;
   private running = false;
+  /** こげる時刻 (秒)。「むずかしい」モードだけ */
+  private burnAt: number[];
+  readonly burnt = new Set<number>();
+  /** カステラがこげた瞬間 */
+  onBurn: (index: number) => void = () => {};
   private finished!: () => void;
   private abort = new AbortController();
 
-  constructor(private stage: Stage, private maker: Maker, private canvas: HTMLCanvasElement) {}
+  constructor(private stage: Stage, private maker: Maker, private canvas: HTMLCanvasElement, readonly wind: Wind | null = null) {
+    this.burnAt = wind ? burnTimes() : [];
+  }
 
   /** 全部投げ終わるまで待ち、かかった秒数を返す */
   async run(): Promise<number> {
@@ -59,6 +67,29 @@ export class TossPhase {
   /** 毎フレームのHUD更新用 */
   get elapsed() {
     return this.running ? (performance.now() - this.startedAt) / 1000 : this.seconds;
+  }
+
+  /** 風を吹かせ、型に残っているカステラを焼き進める */
+  update(dt: number) {
+    if (!this.running || !this.wind) return;
+    this.wind.update(dt);
+    const held = [...this.grabs.values()].map((g) => g.index);
+    for (const i of [...this.onPlate, ...held]) {
+      if (this.burnt.has(i)) continue;
+      const rest = this.burnAt[i] - this.elapsed;
+      if (rest <= 0) {
+        this.burnt.add(i);
+        this.maker.bake(i, 1, true);
+        this.onBurn(i);
+      } else if (rest < BROWNING) {
+        this.maker.bake(i, 1 - rest / BROWNING);
+      }
+    }
+  }
+
+  /** 蓋に入ったうち、こげている個数 */
+  get burntInLid() {
+    return this.inLid.filter((c) => this.burnt.has(c.index)).length;
   }
 
   private cellPx(i: number) {
@@ -139,14 +170,16 @@ export class TossPhase {
     const home = this.maker.home(g.index);
     const direction = flickDirection(flick);
     const sign = Math.sign(flick.vx) || 1;
+    const v = throwVector(flick, this.cellPx(g.index), this.maker.stuck.has(g.index) ? STUCK_BOOST : 1);
+    const drift = this.wind ? windDrift(v, this.wind.current) : { x: 0, z: 0 };
     const result: ThrowResult =
-      direction === 'up' ? resolveThrow(home, throwVector(flick, this.cellPx(g.index), this.maker.stuck.has(g.index) ? STUCK_BOOST : 1))
+      direction === 'up' ? resolveThrow(home, { x: v.x + drift.x, z: v.z + drift.z })
       : direction === 'side' ? { landing: { x: sign * 9, z: -7 }, miss: 'side' }
       : { landing: { x: home.x + (flick.vx / Math.abs(flick.up)) * 4, z: 9 }, miss: 'down' };
     if (result.miss) this.misses[result.miss]++;
     audio.toss(TOTAL - this.left);
     ui.popText(direction === 'down' ? 'ぽろっ' : 'ぽいっ', at.x, at.y);
-    this.flights.push(direction === 'side' ? this.flySideways(g.index, result, sign) : this.fly(g.index, result));
+    this.flights.push(direction === 'side' ? this.flySideways(g.index, result, sign) : this.fly(g.index, result, direction === 'up' ? drift : undefined));
 
     if (--this.left === 0) {
       this.seconds = this.elapsed;
@@ -155,7 +188,7 @@ export class TossPhase {
     }
   }
 
-  private async arc(mesh: THREE.Mesh, to: THREE.Vector3, height: number, dur: number, spins: number) {
+  private async arc(mesh: THREE.Mesh, to: THREE.Vector3, height: number, dur: number, spins: number, drift?: Vec2) {
     const from = mesh.position.clone();
     const q0 = mesh.quaternion.clone();
     const dir = to.clone().sub(from).setY(0).normalize();
@@ -164,11 +197,16 @@ export class TossPhase {
     await this.stage.tween(dur, (k) => {
       mesh.position.lerpVectors(from, to, k);
       mesh.position.y += 4 * height * k * (1 - k);
+      if (drift) {
+        // 初めは投げた向きに飛び、だんだん風に流される
+        mesh.position.x -= drift.x * k * (1 - k);
+        mesh.position.z -= drift.z * k * (1 - k);
+      }
       mesh.quaternion.copy(q.setFromAxisAngle(axis, spins * Math.PI * 2 * k)).multiply(q0);
     }, ease.linear);
   }
 
-  private async fly(index: number, r: ThrowResult) {
+  private async fly(index: number, r: ThrowResult, drift?: Vec2) {
     const mesh = this.maker.castellas[index];
     const land = new THREE.Vector3(r.landing.x, 0.35, r.landing.z);
 
@@ -176,7 +214,7 @@ export class TossPhase {
       land.y = lidSurfaceY(land.z) + HOLE_R;
       const rest = this.lidPlace(land);
       this.inLid.push({ index, rest });
-      await this.arc(mesh, land, 3, 0.55, 2);
+      await this.arc(mesh, land, 3, 0.55, 2, drift);
       await this.arc(mesh, rest, 0.4, 0.28, 0.35);
       return;
     }
@@ -194,10 +232,10 @@ export class TossPhase {
     }
     const rest = this.lawnPlace(r.landing);
     if (r.miss === 'over' || r.miss === 'side') {
-      await this.arc(mesh, rest, 3.6, 0.8, 3);
+      await this.arc(mesh, rest, 3.6, 0.8, 3, drift);
     } else {
       // 蓋のふちに当たって、大きくはねる
-      await this.arc(mesh, land, 2.4, 0.45, 1.5);
+      await this.arc(mesh, land, 2.4, 0.45, 1.5, drift);
       await this.arc(mesh, rest, 3.4, 0.75, 2.5);
     }
     await this.rollOnLawn(mesh, rest);
