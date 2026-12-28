@@ -79,13 +79,6 @@ body {
   pointer-events: auto;
 }
 
-/* 縦長画面では、のれんを下げて焼き型を指の届く位置に寄せる */
-@media (max-aspect-ratio: 3/4) {
-  :root {
-    --noren: calc(clamp(72px, 19vh, 180px) + env(safe-area-inset-top));
-  }
-}
-
 /* ---- ボタン ---- */
 .btn {
   font: inherit;
@@ -324,10 +317,8 @@ body {
   inset: 0 0 auto;
   height: var(--noren);
   padding: env(safe-area-inset-top) 16px 8px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: clamp(24px, 9vw, 90px);
+  display: grid;
+  place-items: center;
   color: var(--cream);
   background:
     radial-gradient(circle at 50% 0, rgba(255, 255, 255, 0.12), transparent 70%),
@@ -342,6 +333,14 @@ body {
 }
 [data-screen='play'] #hud {
   transform: none;
+}
+.shopfront {
+  display: none;
+}
+.hud-items {
+  display: flex;
+  justify-content: center;
+  gap: clamp(24px, 9vw, 90px);
 }
 .hud-item {
   display: flex;
@@ -359,6 +358,122 @@ body {
 }
 #hud-time {
   min-width: 2.3em;
+}
+
+/*
+ * 縦長画面: のれんを屋台の店構えに広げ、焼き型を指の届く高さまで下げる。
+ * 焼き型の高さは画面幅のおよそ47%なので、その下端が画面の7割あたりに来るようにする。
+ */
+@media (max-aspect-ratio: 3/4) {
+  :root {
+    --noren: calc(72vh - 47vw);
+    --noren: calc(72dvh - 47vw);
+    --awning: calc(env(safe-area-inset-top) + var(--noren) * 0.15);
+  }
+  #hud {
+    padding: calc(var(--awning) + var(--noren) * 0.03) 4vw calc(var(--noren) * 0.06);
+    grid-template-rows: 1fr auto;
+    gap: calc(var(--noren) * 0.05);
+    border-top: 0;
+    background:
+      linear-gradient(rgba(40, 0, 10, 0.5), transparent 34%),
+      /* 布の合わせ目は、下のほうだけに入れる */
+      repeating-linear-gradient(90deg, transparent 0 calc(20% - 3px), rgba(60, 0, 8, 0.5) calc(20% - 3px) 20%) 0 100% / 100% 30% no-repeat,
+      linear-gradient(#a81822, var(--red));
+  }
+  .shopfront {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4vw;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+  }
+  .awning {
+    position: absolute;
+    inset: 0 0 auto;
+    height: var(--awning);
+    background: repeating-linear-gradient(90deg, #d8343a 0 10vw, var(--cream) 10vw 20vw);
+    border-top: 6px solid #6a3d22;
+    /* 波形のすそ */
+    -webkit-mask: linear-gradient(#000 0 0) top / 100% calc(100% - 5vw) no-repeat,
+      radial-gradient(circle at 50% 0, #000 4.95vw, transparent 5vw) 0 100% / 10vw 5.1vw repeat-x;
+    mask: linear-gradient(#000 0 0) top / 100% calc(100% - 5vw) no-repeat,
+      radial-gradient(circle at 50% 0, #000 4.95vw, transparent 5vw) 0 100% / 10vw 5.1vw repeat-x;
+  }
+  .signboard {
+    height: min(100%, 36vw);
+    min-width: 0;
+    display: grid;
+    place-items: center;
+    padding: 1.2vh 3vw;
+    background: repeating-linear-gradient(2deg, #a8693a 0 9px, #b27242 9px 17px, #a06236 17px 22px);
+    border: 4px solid #5c3219;
+    border-radius: 12px;
+    box-shadow: inset 0 0 0 2px rgba(255, 224, 170, 0.35), 0 6px 14px rgba(30, 0, 5, 0.45);
+  }
+  .signboard img {
+    display: block;
+    max-width: 100%;
+    width: 50vw;
+    height: 100%;
+    min-height: 0;
+    object-fit: contain;
+  }
+  .lantern {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 13vw;
+    aspect-ratio: 1 / 1.3;
+    max-height: 90%;
+    border-radius: 46%;
+    font-style: normal;
+    font-size: 6.6vw;
+    color: #c3202b;
+    background: repeating-linear-gradient(transparent 0 9%, rgba(150, 70, 0, 0.22) 9% 11%),
+      radial-gradient(circle at 50% 45%, #fffbe6, #ffdf8f 60%, #f5ab4a);
+    box-shadow: 0 -4px 0 -1px #2a1712, 0 4px 0 -1px #2a1712, 0 0 26px 6px rgba(255, 196, 92, 0.55);
+    transform-origin: 50% -20%;
+    animation: lantern 3.4s ease-in-out infinite alternate;
+  }
+  .lantern:last-child {
+    animation-delay: -1.7s;
+  }
+  .hud-items {
+    gap: 4vw;
+    width: 100%;
+  }
+  /* 木札 */
+  .hud-item {
+    flex: 1;
+    flex-wrap: wrap;
+    row-gap: 2px;
+    max-width: 300px;
+    justify-content: center;
+    padding: calc(var(--noren) * 0.02) 8px;
+    color: var(--brown);
+    font-size: clamp(14px, 3.6vw, 24px);
+    background: linear-gradient(#fbe6b8, #edc98a);
+    border: 3px solid #8a5a30;
+    border-radius: 10px;
+    box-shadow: 0 5px 0 rgba(60, 0, 8, 0.45);
+  }
+  .hud-item span {
+    width: 100%;
+    text-align: center;
+  }
+  .hud-item strong {
+    font-size: clamp(30px, 11vw, 80px);
+  }
+  #hud-time {
+    min-width: 2em;
+  }
+}
+@keyframes lantern {
+  from { transform: rotate(-4deg); }
+  to { transform: rotate(4deg); }
 }
 
 #call {
@@ -533,5 +648,5 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #logo, #btn-start, #res-new { animation: none; }
+  #logo, #btn-start, #res-new, .lantern { animation: none; }
 }

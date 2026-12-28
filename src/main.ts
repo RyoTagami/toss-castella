@@ -47,7 +47,7 @@ const SHOTS = {
 } satisfies Record<string, Shot>;
 
 async function main() {
-  ui.el<HTMLImageElement>('logo').src = logoUrl;
+  for (const id of ['logo', 'hud-logo']) ui.el<HTMLImageElement>(id).src = logoUrl;
   await loadTextureSources();
 
   const canvas = ui.el<HTMLCanvasElement>('stage');
