@@ -19,6 +19,14 @@ export const ui = {
     document.body.dataset.screen = screen;
   },
 
+  /** 音のボタンを、実際に音が出ているかに合わせる。waiting は、触れれば鳴る状態 */
+  sound(on: boolean, waiting: boolean) {
+    const b = el('btn-mute');
+    b.classList.toggle('muted', !on);
+    b.setAttribute('aria-label', on ? '音を消す' : '音を出す');
+    el('sound-hint').classList.toggle('show', waiting);
+  },
+
   skippable(on: boolean) {
     document.body.classList.toggle('skippable', on);
   },

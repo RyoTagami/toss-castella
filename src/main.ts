@@ -91,18 +91,25 @@ async function main() {
     }
   });
 
+  const syncSound = () => ui.sound(audio.running && !audio.muted, !audio.running && !audio.muted);
+  audio.onStateChange = syncSound;
+  // 同じタップの pointerup で音が鳴り始めるので、触れる直前の状態を覚えておく
+  let wasSilent = true;
+  document.addEventListener('pointerdown', () => (wasSilent = !audio.running), { capture: true });
   ui.el('btn-mute').addEventListener('click', (e) => {
+    const silent = e.detail === 0 ? !audio.running : wasSilent; // detail 0 はキーボード操作
     audio.unlock();
-    audio.setMuted(!audio.muted);
-    const b = e.currentTarget as HTMLElement;
-    b.classList.toggle('muted', audio.muted);
-    b.setAttribute('aria-label', audio.muted ? '音を出す' : '音を消す');
+    // まだ鳴っていなかったときは、消音にせず、鳴らし始めるだけにする
+    if (!silent || audio.muted) audio.setMuted(!audio.muted);
+    syncSound();
   });
   ui.el('btn-skip').addEventListener('click', () => {
     stage.timeScale = 14;
     ui.skippable(false);
   });
-  document.addEventListener('pointerup', () => audio.unlock());
+  for (const type of ['pointerup', 'click', 'keydown']) document.addEventListener(type, () => audio.unlock());
+  audio.unlock(); // 自動再生が許されていれば、このまま鳴る
+  syncSound();
   document.addEventListener('contextmenu', (e) => e.preventDefault());
 
   const skipRange = async (fn: () => Promise<void>) => {
@@ -387,7 +394,7 @@ async function main() {
   if (import.meta.env.DEV) {
     // 動作確認用
     Object.assign(window, {
-      __game: { stage, toss: () => toss, maker, scoop, screenOf: (i: number) => stage.toScreen(maker.home(i)) },
+      __game: { audio, stage, toss: () => toss, maker, scoop, screenOf: (i: number) => stage.toScreen(maker.home(i)) },
     });
   }
 

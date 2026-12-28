@@ -39,7 +39,15 @@ class GameAudio {
   private sizzle: GainNode | null = null;
   muted = false;
 
-  /** ユーザー操作の中で呼ぶこと (自動再生制限のため) */
+  /** 音が出せる状態になった、または止まったとき */
+  onStateChange: () => void = () => {};
+
+  /** 音を出せる状態か。ブラウザは、画面に触れるまで音を止めていることが多い */
+  get running() {
+    return this.ctx?.state === 'running';
+  }
+
+  /** 自動再生が許されていなければ、ユーザー操作の中で呼ばれたときに鳴り始める */
   unlock() {
     if (!this.ctx) this.init();
     if (this.ctx!.state !== 'running' && !document.hidden) void this.ctx!.resume();
@@ -47,6 +55,7 @@ class GameAudio {
 
   private init() {
     const ctx = (this.ctx = new AudioContext());
+    ctx.onstatechange = () => this.onStateChange();
     this.master = ctx.createGain();
     this.master.gain.value = this.muted ? 0 : 0.8;
     const limiter = ctx.createDynamicsCompressor();
@@ -393,6 +402,7 @@ class GameAudio {
   }
 
   firework() {
+    if (!this.running) return; // 止まっている間にためると、鳴り始めに一斉に響く
     this.burst('lowpass', 420, 60, 0.9, 0.14);
   }
 }

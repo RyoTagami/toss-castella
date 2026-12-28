@@ -193,6 +193,13 @@ body {
 .best-line {
   font-size: 15px;
 }
+#sound-hint {
+  font-size: 13px;
+  visibility: hidden;
+}
+#sound-hint.show {
+  visibility: visible;
+}
 .best-line:empty {
   display: none;
 }
@@ -390,6 +397,8 @@ body {
     height: 100%;
     min-height: 0;
   }
+  /* 音のボタンと重ならないようにする */
+  .title-foot { margin-bottom: 40px; }
   .awning {
     position: absolute;
     inset: 0 0 auto;
