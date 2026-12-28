@@ -12,10 +12,8 @@ export const holeX = (col: number) => col - (COLS - 1) / 2;
 /** 焼き型の穴。row 0 がちょうつがい側 */
 export const plateZ = (row: number) => 1.3 + row;
 
-export type Mode = 'easy' | 'hard';
-
 /** 型を開いたとき、カステラが上型のほうにくっついてくる確率 (1個ごと) */
-export const STUCK_CHANCE: Record<Mode, number> = { easy: 0.1, hard: 0.3 };
+export const STUCK_CHANCE = 0.1;
 /** 上型は蓋から遠いので、同じ強さでも少し遠くまで飛ぶようにする */
 export const STUCK_BOOST = 1.35;
 
@@ -88,31 +86,6 @@ export function throwVector(flick: Flick, cellPx: number, boost = 1): Vec2 {
   return { x: Math.sin(angle) * distance, z: -Math.cos(angle) * distance };
 }
 
-/** 風速1m/sで、標準の距離を飛ぶ間に流される量 (マス) */
-const DRIFT = { x: 0.55, z: 0.35 };
-
-/** 風に流される量。遠くまで飛ぶほど長く風を受ける */
-export function windDrift(v: Vec2, wind: Vec2): Vec2 {
-  const airtime = Math.max(0.6, Math.min(1.8, Math.hypot(v.x, v.z) / IDEAL_DISTANCE));
-  return { x: wind.x * DRIFT.x * airtime, z: wind.z * DRIFT.z * airtime };
-}
-
-/** 最初の1個と最後の1個がこげる時刻 (秒) */
-const BURN = { first: 9, last: 34 };
-/** こげる何秒前から色が濃くなり始めるか */
-export const BROWNING = 7;
-
-/** 「むずかしい」モードで、カステラが1個ずつこげる時刻。順番はばらばら */
-export function burnTimes(random: () => number = Math.random): number[] {
-  const step = (BURN.last - BURN.first) / (TOTAL - 1);
-  const times = Array.from({ length: TOTAL }, (_, i) => BURN.first + i * step);
-  for (let i = TOTAL - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [times[i], times[j]] = [times[j], times[i]];
-  }
-  return times;
-}
-
 export type MissReason = 'over' | 'short' | 'side' | 'rim' | 'down';
 
 export interface ThrowResult {
@@ -144,39 +117,29 @@ export function resolveThrow(from: Vec2, v: Vec2): ThrowResult {
 export interface Score {
   success: number;
   seconds: number;
-  /** 袋に入ったうち、こげていた個数 */
-  burnt: number;
   countPoints: number;
-  /** こげた分の減点 (0以下) */
-  burntPoints: number;
   timePoints: number;
   perfectPoints: number;
   total: number;
   rank: string;
-  /** 盛大に祝う成績か */
-  great: boolean;
 }
 
 const TIME_LIMIT = 60;
-/** 「むずかしい」は点が伸びにくいので、称号に必要な点を下げる */
-const RANK_SCALE: Record<Mode, number> = { easy: 1, hard: 0.8 };
 
-export function calcScore(success: number, seconds: number, mode: Mode = 'easy', burnt = 0): Score {
+export function calcScore(success: number, seconds: number): Score {
   const countPoints = success * 100;
-  const burntPoints = burnt ? burnt * -50 : 0;
   // 雑に速く投げるだけでは稼げないよう、タイムボーナスは成功率に比例させる
   const timePoints = Math.round(
     Math.max(0, TIME_LIMIT - seconds) * 50 * (success / TOTAL),
   );
-  const perfectPoints = success === TOTAL && !burnt ? 1000 : 0;
-  const total = countPoints + burntPoints + timePoints + perfectPoints;
-  const level = total / RANK_SCALE[mode];
+  const perfectPoints = success === TOTAL ? 1000 : 0;
+  const total = countPoints + timePoints + perfectPoints;
   const rank =
-    level >= 5800 ? '伝説のぽいぽい神'
-    : level >= 4800 ? 'カステラ名人'
-    : level >= 3800 ? '屋台の大将'
-    : level >= 2800 ? '一人前の売り子'
-    : level >= 1500 ? '見習い店員'
+    total >= 5800 ? '伝説のぽいぽい神'
+    : total >= 4800 ? 'カステラ名人'
+    : total >= 3800 ? '屋台の大将'
+    : total >= 2800 ? '一人前の売り子'
+    : total >= 1500 ? '見習い店員'
     : 'つまみ食い係';
-  return { success, seconds, burnt, countPoints, burntPoints, timePoints, perfectPoints, total, rank, great: level >= 3800 };
+  return { success, seconds, countPoints, timePoints, perfectPoints, total, rank };
 }

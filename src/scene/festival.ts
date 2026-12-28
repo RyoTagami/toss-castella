@@ -3,7 +3,6 @@ import type { Stage } from './stage';
 import { glowTexture, grassTexture, lanternTexture, norenTexture, rng, skyTexture, stripeTexture } from './textures';
 
 export const LAWN_Y = -4.2;
-const BREEZE = new THREE.Vector2(1, 0.25);
 /** 夕闇に沈む芝生の色味 */
 const DUSK = '#7d83a6';
 
@@ -113,11 +112,9 @@ export class Festival {
     const mat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, vertexColors: true, color: '#6f9468', roughness: 0.9 });
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = this.windTime;
-      shader.uniforms.uWind = { value: this.wind };
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>
           uniform float uTime;
-          uniform vec2 uWind;
           varying float vGust;`)
         .replace('#include <project_vertex>', `
           vec4 mvPosition = instanceMatrix * vec4(transformed, 1.0);
@@ -128,9 +125,9 @@ export class Festival {
           float flutter = sin(uTime * 5.5 + root.x * 7.0 + root.z * 5.0);
           float h = position.y * position.y;
           float lean = (0.1 + 0.62 * gust + 0.07 * flutter * (0.5 + gust)) * h;
-          mvPosition.xz += lean * uWind;
-          mvPosition.z += 0.05 * flutter * h;
-          mvPosition.y -= lean * lean * 0.55 * dot(uWind, uWind);
+          mvPosition.x += lean;
+          mvPosition.z += lean * 0.25 + 0.05 * flutter * h;
+          mvPosition.y -= lean * lean * 0.55;
           vGust = gust * position.y;
           mvPosition = modelViewMatrix * mvPosition;
           gl_Position = projectionMatrix * mvPosition;`);
@@ -168,15 +165,6 @@ export class Festival {
   }
 
   private windTime = { value: 0 };
-  /** 芝生と提灯をなびかせる風。ふだんは、左から右へのそよ風 */
-  private wind = BREEZE.clone();
-  private windTarget = BREEZE.clone();
-
-  /** ゲームの風 (m/s) に合わせてなびかせる。null でそよ風に戻す */
-  setWind(w: { x: number; z: number } | null) {
-    if (w) this.windTarget.set(w.x, w.z).multiplyScalar(0.3);
-    else this.windTarget.copy(BREEZE);
-  }
 
   private lantern(size: number, map: THREE.Texture) {
     const g = new THREE.Group();
@@ -346,9 +334,7 @@ export class Festival {
 
   private update(dt: number, t: number) {
     this.windTime.value = t;
-    this.wind.lerp(this.windTarget, 1 - Math.exp(-3 * dt));
-    const tilt = (this.wind.x - BREEZE.x) * 0.22;
-    for (const { o, phase } of this.lanterns) o.rotation.z = tilt + Math.sin(t * 1.2 + phase) * 0.07;
+    for (const { o, phase } of this.lanterns) o.rotation.z = Math.sin(t * 1.2 + phase) * 0.07;
     for (const p of this.people) {
       p.o.position.x = p.x + Math.sin(t * 0.22 + p.phase) * 1.4;
       p.o.position.y = LAWN_Y + Math.abs(Math.sin(t * 2.6 + p.phase)) * 0.12;

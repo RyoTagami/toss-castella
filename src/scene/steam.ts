@@ -40,10 +40,9 @@ export class Steam {
     });
   }
 
-  puff(at: THREE.Vector3, v: THREE.Vector3, size = 1, life = 1.3, color = '#fff6ee') {
+  puff(at: THREE.Vector3, v: THREE.Vector3, size = 1, life = 1.3) {
     const p = this.pool[this.next++ % this.pool.length];
     p.s.visible = true;
-    p.s.material.color.set(color);
     p.s.position.copy(at);
     p.v.copy(v);
     p.age = 0;

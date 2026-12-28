@@ -1,4 +1,4 @@
-import type { MissReason, Mode, Score } from './logic/rules';
+import type { MissReason, Score } from './logic/rules';
 
 export type Screen = 'loading' | 'title' | 'intro' | 'howto' | 'play' | 'collect' | 'result';
 
@@ -54,49 +54,20 @@ export const ui = {
     el('counter').querySelector('strong')!.textContent = String(n);
   },
 
-  /** 選んだモードに合わせて、説明やのれんの表示を切り替える */
-  mode(mode: Mode) {
-    document.body.dataset.mode = mode;
-    el('hud').style.removeProperty('--sway');
+  best(best: Best | null) {
+    const text = best ? `自己ベスト ${best.total.toLocaleString()}点（${best.success}個・${best.seconds.toFixed(2)}秒）` : '';
+    el('title-best').textContent = text;
+    el('res-best').textContent = text;
   },
 
-  titleBest(bests: Record<Mode, Best | null>) {
-    for (const mode of ['easy', 'hard'] as const) {
-      const best = bests[mode];
-      el(`best-${mode}`).textContent = best ? `ベスト ${best.total.toLocaleString()}点` : '';
-    }
-  },
-
-  /** のれんの風向計。矢印は、カステラが流される向き */
-  wind(w: { x: number; z: number }, changing: boolean) {
-    const speed = Math.hypot(w.x, w.z);
-    const angle = (Math.atan2(w.x, -w.z) * 180) / Math.PI;
-    const name =
-      speed < 0.8 ? 'ほぼ無風'
-      : Math.abs(angle) < 35 ? '追い風'
-      : Math.abs(angle) > 145 ? '向かい風'
-      : angle > 0 ? '右へ流れる' : '左へ流れる';
-    const level = speed < 0.8 ? 'calm' : speed < 3 ? 'light' : speed < 4.5 ? 'fresh' : 'strong';
-    for (const g of document.querySelectorAll<HTMLElement>('.wind-gauge')) {
-      g.dataset.level = level;
-      g.classList.toggle('changing', changing);
-      g.style.setProperty('--angle', `${angle.toFixed(0)}deg`);
-      g.querySelector('strong')!.textContent = speed.toFixed(1);
-      g.querySelector('em')!.textContent = changing ? '風が変わる！' : name;
-    }
-    el('hud').style.setProperty('--sway', `${(w.x * 4).toFixed(1)}deg`);
-  },
-
-  result(score: Score, misses: Record<MissReason, number>, isNew: boolean, best: Best | null) {
-    el('res-rank-name').textContent = score.rank;
-    el('res-best').textContent = best ? `自己ベスト ${best.total.toLocaleString()}点（${best.success}個・${best.seconds.toFixed(2)}秒）` : '';
+  result(score: Score, misses: Record<MissReason, number>, isNew: boolean) {
+    el('res-rank').textContent = score.rank;
     el('res-total').textContent = '0';
     el('res-new').classList.toggle('show', isNew);
     const rows: [string, string, number][] = [
       ['袋づめ', `${score.success}個`, score.countPoints],
       ['タイム', `${score.seconds.toFixed(2)}秒`, score.timePoints],
     ];
-    if (score.burnt) rows.splice(1, 0, ['こげていた', `${score.burnt}個`, score.burntPoints]);
     if (score.perfectPoints) rows.push(['パーフェクト', '', score.perfectPoints]);
     el('res-rows').replaceChildren(
       ...rows.flatMap(([label, value, points]) => {
@@ -105,7 +76,7 @@ export const ui = {
         const b = document.createElement('dd');
         dt.textContent = label;
         a.textContent = value;
-        b.textContent = `${points < 0 ? '−' : '+'}${Math.abs(points).toLocaleString()}`;
+        b.textContent = `+${points.toLocaleString()}`;
         return [dt, a, b];
       }),
     );
@@ -130,20 +101,20 @@ export interface Best {
   seconds: number;
 }
 
-const KEY: Record<Mode, string> = { easy: 'castella-poipoi:best:v2', hard: 'castella-poipoi:best:hard:v1' };
+const KEY = 'castella-poipoi:best:v2';
 
-export function loadBest(mode: Mode): Best | null {
+export function loadBest(): Best | null {
   try {
-    const b = JSON.parse(localStorage.getItem(KEY[mode]) ?? 'null') as Best | null;
+    const b = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Best | null;
     return b && Number.isFinite(b.total) && Number.isFinite(b.success) && Number.isFinite(b.seconds) ? b : null;
   } catch {
     return null; // プライベートモードなど
   }
 }
 
-export function saveBest(mode: Mode, b: Best) {
+export function saveBest(b: Best) {
   try {
-    localStorage.setItem(KEY[mode], JSON.stringify(b));
+    localStorage.setItem(KEY, JSON.stringify(b));
   } catch {
     /* 保存できなくても遊べる */
   }
