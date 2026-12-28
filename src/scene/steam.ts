@@ -54,7 +54,7 @@ export class Steam {
   jet(side: -1 | 1, z: number) {
     for (let i = 0; i < 5; i++) {
       this.puff(
-        new THREE.Vector3(side * 3.25, 0.05, z + (Math.random() - 0.5) * 0.5),
+        new THREE.Vector3(side * 6, 0.7, z + (Math.random() - 0.5) * 0.5),
         new THREE.Vector3(side * (2 + Math.random() * 3), 1.2 + Math.random(), (Math.random() - 0.5) * 0.8),
         1.1, 1.2,
       );

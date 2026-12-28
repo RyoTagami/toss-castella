@@ -1,15 +1,31 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { COLS, TOTAL, holeX, plateZ } from '../logic/rules';
+import { COLS, LID, TOTAL, holeX, plateZ } from '../logic/rules';
 import { ease, type Stage } from './stage';
-import { lidTexture, rng } from './textures';
+import { lidTexture, punchedTexture, rng } from './textures';
 
 export const HOLE_R = 0.42;
-export const HALF_W = 3.15;
-export const DEPTH = 7;
+/** 本体の半分の幅・奥行き・高さ */
+export const HALF_W = 6.05;
+export const DEPTH = 4.65;
+export const HEIGHT = 3.3;
+/** 手前に開いた上型の先端 */
+export const FRONT_Z = 7.1;
+
+const LID_DEPTH = 1.75;
+/** 上型のちょうつがいの位置 */
+const MOLD_HINGE_Z = 3.95;
+const MOLD_OPEN = -0.2;
 
 export const plateHole = (i: number) =>
   new THREE.Vector3(holeX(i % COLS), 0, plateZ(Math.floor(i / COLS)));
+
+/** 開いた蓋の内側の面の高さ */
+export function lidSurfaceY(z: number) {
+  const c = (LID.front + LID.back) / 2;
+  const s = Math.min(1, Math.abs(z - c) / ((LID.front - LID.back) / 2));
+  return -LID_DEPTH * Math.pow(1 - Math.pow(s, 2.4), 1 / 2.4);
+}
 
 /** 焼き色の付いたベビーカステラ。上下がきつね色、合わせ目が淡い黄色 */
 function castellaGeometry() {
@@ -42,64 +58,36 @@ function castellaGeometry() {
   return geo;
 }
 
-function rimRect(w: number, d: number, z: number) {
-  const s = new THREE.Shape();
-  s.moveTo(-w, z);
-  s.lineTo(w, z);
-  s.lineTo(w, z + d);
-  s.lineTo(-w, z + d);
-  s.closePath();
-  return s;
-}
-
 export class Maker {
   readonly castellas: THREE.Mesh[] = [];
   readonly root = new THREE.Group();
   private lid = new THREE.Group();
+  private mold = new THREE.Group();
+  private crank = new THREE.Group();
   private batter: THREE.Mesh[] = [];
   private dispenser = new THREE.Group();
   private stream: THREE.Mesh;
+  private black = new THREE.MeshStandardMaterial({ color: '#25211f', roughness: 0.5, metalness: 0.35 });
+  private steel: THREE.MeshStandardMaterial;
 
   constructor(private stage: Stage) {
-    this.root.add(this.buildHalf(), this.lid);
-    const lidBody = this.buildHalf();
-    lidBody.rotation.y = Math.PI;
-    lidBody.position.y = 0.012;
-    this.lid.add(lidBody);
+    this.steel = new THREE.MeshStandardMaterial({
+      color: '#d3d0cb', metalness: 0.9, roughness: 0.2, side: THREE.DoubleSide,
+      envMap: stage.scene.environment, envMapIntensity: 0.95,
+    });
+    this.buildBody();
+    this.root.add(this.buildMold());
 
-    const steel = new THREE.MeshStandardMaterial({ color: '#c9c3bb', metalness: 0.85, roughness: 0.35 });
-    const wood = new THREE.MeshStandardMaterial({ color: '#8a4b24', roughness: 0.6 });
-    // 持ち手 (蓋の先端)
-    const bar = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 3, 6, 14), wood);
-    bar.rotation.z = Math.PI / 2;
-    bar.position.set(0, -0.35, -DEPTH - 0.62);
-    bar.castShadow = true;
-    this.lid.add(bar);
-    for (const x of [-1.5, 1.5]) {
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.7), steel);
-      arm.position.set(x, -0.35, -DEPTH - 0.3);
-      this.lid.add(arm);
-    }
-    // ちょうつがい
-    for (const x of [-2.1, 0, 2.1]) {
-      const hinge = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 1.1, 16), steel);
-      hinge.rotation.z = Math.PI / 2;
-      hinge.position.set(x, -0.03, 0);
-      hinge.castShadow = true;
-      this.root.add(hinge);
-    }
+    // 手前に開く上型
+    this.mold.position.set(0, 0.03, MOLD_HINGE_Z);
+    const upper = this.buildMold();
+    upper.position.z = MOLD_HINGE_Z;
+    upper.rotation.y = Math.PI;
+    this.mold.add(upper);
+    this.root.add(this.mold);
 
-    // 蓋の外側のロゴ: 閉じた姿勢で正しく読める向きに貼る
-    const decal = new THREE.Mesh(
-      new THREE.PlaneGeometry(5.4, 2.7),
-      new THREE.MeshStandardMaterial({ map: lidTexture(), transparent: true, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2 }),
-    );
-    decal.rotation.x = -Math.PI / 2;
-    decal.position.set(0, 0.935, 3.6);
-    this.setLid(1);
-    this.root.add(decal);
-    this.root.updateMatrixWorld(true);
-    this.lid.attach(decal);
+    this.buildLid();
+    this.root.add(this.lid);
 
     const r = rng(21);
     const geo = castellaGeometry();
@@ -125,10 +113,11 @@ export class Maker {
     }
 
     // タネ落とし (じょうご)
-    const copper = new THREE.MeshStandardMaterial({ color: '#e08a55', metalness: 0.8, roughness: 0.3, side: THREE.DoubleSide });
+    const wood = new THREE.MeshStandardMaterial({ color: '#8a4b24', roughness: 0.6 });
+    const funnel = new THREE.MeshStandardMaterial({ color: '#dcd8d2', metalness: 0.8, roughness: 0.28, side: THREE.DoubleSide });
     const cone = new THREE.Mesh(new THREE.LatheGeometry(
       [[0.1, 0], [0.13, 0.35], [0.95, 1.5], [1, 1.95], [1.06, 2]].map(([x, y]) => new THREE.Vector2(x, y)), 32,
-    ), copper);
+    ), funnel);
     cone.castShadow = true;
     const fill = new THREE.Mesh(new THREE.CircleGeometry(0.97, 32), batterMat);
     fill.rotation.x = -Math.PI / 2;
@@ -147,14 +136,80 @@ export class Maker {
     this.reset();
   }
 
-  /** 片側分の本体。穴の面が y=0 で上を向き、z=0.2〜7 を占める */
-  private buildHalf() {
-    const g = new THREE.Group();
-    const iron = new THREE.MeshStandardMaterial({ color: '#4a4442', metalness: 0.55, roughness: 0.42 });
-    const bowlMat = new THREE.MeshStandardMaterial({ color: '#3a3331', metalness: 0.5, roughness: 0.5, side: THREE.BackSide });
-    const enamel = new THREE.MeshStandardMaterial({ color: '#c9242f', roughness: 0.32, metalness: 0.1 });
+  private part(parent: THREE.Object3D, geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number) {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.castShadow = m.receiveShadow = true;
+    parent.add(m);
+    return m;
+  }
 
-    const face = rimRect(HALF_W, DEPTH - 0.2, 0.2);
+  /** 黒い鉄枠に鏡面パネルをはめた本体と、ガス管・ハンドル */
+  private buildBody() {
+    const { black, steel, root } = this;
+    const bar = (w: number, h: number, d: number, x: number, y: number, z: number) =>
+      this.part(root, new RoundedBoxGeometry(w, h, d, 2, 0.03), black, x, y, z);
+    const T = 0.26;
+    const panelBottom = -HEIGHT + 0.65;
+    // 手前の枠は、開いた上型の穴がつかえないよう一段低い
+    for (const [z, top] of [[T / 2, 0], [DEPTH - T / 2, -0.4]]) {
+      const panelTop = top - 0.2;
+      bar(HALF_W * 2, T, T, 0, top - 0.13, z);
+      bar(HALF_W * 2, T, T, 0, panelBottom, z);
+      for (let i = 0; i <= 4; i++) {
+        const end = i % 4 === 0;
+        const h = end ? HEIGHT : panelTop - panelBottom;
+        bar(T, h, T, -HALF_W + T / 2 + (i * (HALF_W * 2 - T)) / 4, end ? -HEIGHT / 2 : (panelTop + panelBottom) / 2, z);
+      }
+      this.part(root, new THREE.BoxGeometry(HALF_W * 2 - 0.3, panelTop - panelBottom, 0.05), steel, 0, (panelTop + panelBottom) / 2, z);
+    }
+    const panelTop = -0.2;
+    for (const x of [-HALF_W + T / 2, HALF_W - T / 2]) {
+      bar(T, T, DEPTH, x, -0.13, DEPTH / 2);
+      bar(T, T, DEPTH, x, panelBottom, DEPTH / 2);
+      this.part(root, new THREE.BoxGeometry(0.05, panelTop - panelBottom, DEPTH - 0.3), steel, x, (panelTop + panelBottom) / 2, DEPTH / 2);
+    }
+    // 型のまわりのすき間からのぞく、暗い炉の中
+    const pit = this.part(root, new THREE.PlaneGeometry(HALF_W * 2 - 0.4, DEPTH - 0.4), new THREE.MeshStandardMaterial({ color: '#1a1210', roughness: 1 }), 0, -0.75, DEPTH / 2);
+    pit.rotation.x = -Math.PI / 2;
+    for (const z of [0.55, 4.15]) {
+      const burner = this.part(root, new THREE.CylinderGeometry(0.13, 0.13, HALF_W * 2 - 0.5, 14), steel, 0, -0.55, z);
+      burner.rotation.z = Math.PI / 2;
+    }
+
+    // 左の側面: ガス管とバルブ
+    const brass = new THREE.MeshStandardMaterial({ color: '#c9a45a', metalness: 0.8, roughness: 0.3 });
+    const pipe = this.part(root, new THREE.CylinderGeometry(0.2, 0.2, 0.9, 16), steel, -HALF_W - 0.4, -1.5, 2.3);
+    pipe.rotation.z = Math.PI / 2;
+    this.part(root, new THREE.CylinderGeometry(0.34, 0.34, 0.3, 18), brass, -HALF_W - 0.9, -1.5, 2.3).rotation.z = Math.PI / 2;
+    this.part(root, new THREE.CylinderGeometry(0.1, 0.1, 0.7, 12), brass, -HALF_W - 0.9, -1.95, 2.3);
+    const hose = new THREE.CatmullRomCurve3([[-0.9, -2.2, 2.3], [-1, -3, 2.4], [-1.9, -3.18, 3], [-3.4, -3.18, 2.2], [-7, -3.18, 1.4]]
+      .map(([x, y, z]) => new THREE.Vector3(x - HALF_W, y, z)));
+    this.part(root, new THREE.TubeGeometry(hose, 40, 0.11, 10), new THREE.MeshStandardMaterial({ color: '#d9682a', roughness: 0.6 }), 0, 0, 0);
+
+    // 右の側面: 型を回すハンドル
+    this.crank.position.set(HALF_W + 0.1, -0.1, 2.3);
+    const axle = this.part(this.crank, new THREE.CylinderGeometry(0.16, 0.16, 0.8, 14), steel, 0.2, 0, 0);
+    axle.rotation.z = Math.PI / 2;
+    this.part(this.crank, new THREE.CylinderGeometry(0.42, 0.42, 0.18, 20), black, 0.05, 0, 0).rotation.z = Math.PI / 2;
+    this.part(this.crank, new RoundedBoxGeometry(0.14, 1.5, 0.26, 2, 0.04), black, 0.55, 0.65, 0);
+    this.part(this.crank, new THREE.CapsuleGeometry(0.15, 0.7, 6, 12), black, 1, 1.25, 0).rotation.z = Math.PI / 2;
+    this.crank.rotation.x = 0.7;
+    root.add(this.crank);
+  }
+
+  /** 銅の焼き型 (片面)。穴の面が y=0 で上を向く */
+  private buildMold() {
+    const g = new THREE.Group();
+    const envMap = this.stage.scene.environment;
+    const copper = new THREE.MeshStandardMaterial({ color: '#d47a50', metalness: 0.65, roughness: 0.38, side: THREE.DoubleSide, envMap, envMapIntensity: 0.55 });
+    const inside = new THREE.MeshStandardMaterial({ color: '#a95433', metalness: 0.6, roughness: 0.42, side: THREE.DoubleSide, envMap, envMapIntensity: 0.4 });
+    const lipMat = new THREE.MeshStandardMaterial({ color: '#f0a57c', metalness: 0.7, roughness: 0.3, envMap, envMapIntensity: 0.6 });
+    const W = 5.4;
+    const z0 = 0.72;
+    const z1 = 3.88;
+
+    const face = new THREE.Shape([[-W, z0], [W, z0], [W, z1], [-W, z1]].map(([x, z]) => new THREE.Vector2(x, z)));
     for (let i = 0; i < TOTAL; i++) {
       const h = plateHole(i);
       const path = new THREE.Path();
@@ -170,44 +225,131 @@ export class Maker {
       index.setX(i + 1, a);
     }
     faceGeo.computeVertexNormals();
-    const plate = new THREE.Mesh(faceGeo, iron);
-    plate.receiveShadow = true;
-    g.add(plate);
+    this.part(g, faceGeo, copper, 0, 0, 0);
 
     const bowlGeo = new THREE.SphereGeometry(HOLE_R, 28, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
-    const bowls = new THREE.InstancedMesh(bowlGeo, bowlMat, TOTAL);
-    const lipGeo = new THREE.TorusGeometry(HOLE_R + 0.015, 0.022, 8, 32);
+    const bowls = new THREE.InstancedMesh(bowlGeo, inside, TOTAL);
+    const lipGeo = new THREE.TorusGeometry(HOLE_R + 0.012, 0.02, 8, 32);
     lipGeo.rotateX(Math.PI / 2);
-    const lips = new THREE.InstancedMesh(lipGeo, new THREE.MeshStandardMaterial({ color: '#7d726c', metalness: 0.7, roughness: 0.35 }), TOTAL);
+    const lips = new THREE.InstancedMesh(lipGeo, lipMat, TOTAL);
     const m = new THREE.Matrix4();
     for (let i = 0; i < TOTAL; i++) {
       m.makeTranslation(plateHole(i));
       bowls.setMatrixAt(i, m);
       lips.setMatrixAt(i, m);
     }
-    bowls.receiveShadow = true;
+    bowls.receiveShadow = bowls.castShadow = true;
     g.add(bowls, lips);
 
-    const wall = (w: number, d: number, x: number, z: number) => {
-      const b = new THREE.Mesh(new RoundedBoxGeometry(w, 0.86, d, 3, 0.05), enamel);
-      b.position.set(x, -0.42, z);
-      b.castShadow = b.receiveShadow = true;
-      g.add(b);
-    };
-    wall(0.16, DEPTH - 0.1, -HALF_W, DEPTH / 2 + 0.1);
-    wall(0.16, DEPTH - 0.1, HALF_W, DEPTH / 2 + 0.1);
-    wall(HALF_W * 2 + 0.16, 0.16, 0, DEPTH);
-    wall(HALF_W * 2 + 0.16, 0.12, 0, 0.2);
-    const bottom = new THREE.Mesh(new RoundedBoxGeometry(HALF_W * 2 + 0.16, 0.12, DEPTH, 3, 0.05), enamel);
-    bottom.position.set(0, -0.86, DEPTH / 2 + 0.1);
-    bottom.castShadow = bottom.receiveShadow = true;
-    g.add(bottom);
+    // 板のふち
+    for (const z of [z0, z1]) this.part(g, new THREE.BoxGeometry(W * 2, 0.1, 0.06), copper, 0, -0.045, z);
+    for (const x of [-W, W]) this.part(g, new THREE.BoxGeometry(0.06, 0.1, z1 - z0), copper, x, -0.045, (z0 + z1) / 2);
+    for (const x of [-W - 0.14, W + 0.14]) {
+      this.part(g, new RoundedBoxGeometry(0.26, 0.2, z1 - z0 + 0.1, 2, 0.03), this.black, x, -0.05, (z0 + z1) / 2);
+    }
     return g;
   }
 
-  /** 0 = 全開 (奥に倒れて穴が上向き)、1 = 閉 */
+  /** 穴のない、カーブしたステンレスの蓋。奥に開いた姿勢 (くぼみが上) で組む */
+  private buildLid() {
+    const { lid, black, steel } = this;
+    const W = LID.halfWidth + 0.12;
+    const { front, back } = LID;
+    const NZ = 40;
+    const NX = 24;
+    const pos: number[] = [];
+    const uv: number[] = [];
+    const idx: number[] = [];
+    // ふちほど細かく刻んで、立ち上がりをなめらかにする
+    const zAt = (j: number) => (front + back) / 2 + ((front - back) / 2) * Math.cos((Math.PI * j) / NZ);
+    for (let j = 0; j <= NZ; j++) {
+      const z = zAt(j);
+      for (let i = 0; i <= NX; i++) {
+        pos.push(-W + (2 * W * i) / NX, lidSurfaceY(z), z);
+        uv.push(i / NX, j / NZ);
+      }
+    }
+    for (let j = 0; j < NZ; j++) {
+      for (let i = 0; i < NX; i++) {
+        const a = j * (NX + 1) + i;
+        idx.push(a, a + 1, a + NX + 1, a + 1, a + NX + 2, a + NX + 1);
+      }
+    }
+    const shell = new THREE.BufferGeometry();
+    shell.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    shell.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    shell.setIndex(idx);
+    shell.computeVertexNormals();
+    const punched = steel.clone();
+    punched.alphaMap = punchedTexture();
+    punched.alphaTest = 0.5;
+    this.part(lid, shell, punched, 0, 0, 0);
+
+    // 両端の、丸い空気穴があいた側板
+    const cap = new THREE.Shape();
+    cap.moveTo(front, 0);
+    for (let j = 1; j <= NZ; j++) cap.lineTo(zAt(j), lidSurfaceY(zAt(j)));
+    cap.closePath();
+    const c = (front + back) / 2;
+    for (const [n, y] of [[6, -0.42], [5, -0.88], [4, -1.32]]) {
+      for (let k = 0; k < n; k++) {
+        const hole = new THREE.Path();
+        hole.absarc(c + (k - (n - 1) / 2) * 0.62, y, 0.15, 0, Math.PI * 2, true);
+        cap.holes.push(hole);
+      }
+    }
+    const capGeo = new THREE.ShapeGeometry(cap, 14);
+    for (const x of [-W, W]) this.part(lid, capGeo, steel, x, 0, 0).rotation.y = -Math.PI / 2;
+
+    // 黒いふち枠と、先端の取っ手
+    const bar = (w: number, d: number, x: number, z: number) =>
+      this.part(lid, new RoundedBoxGeometry(w, 0.2, d, 2, 0.03), black, x, 0, z);
+    bar(W * 2 + 0.3, 0.2, 0, back - 0.06);
+    bar(W * 2 + 0.3, 0.16, 0, front + 0.06);
+    for (const x of [-W - 0.05, W + 0.05]) bar(0.2, front - back + 0.3, x, c);
+    const grip = new THREE.CatmullRomCurve3([[-1.2, 0], [-1.15, -0.5], [-0.85, -0.68], [0.85, -0.68], [1.15, -0.5], [1.2, 0]]
+      .map(([x, z]) => new THREE.Vector3(x, -0.05, back - 0.1 + z)));
+    this.part(lid, new THREE.TubeGeometry(grip, 40, 0.09, 10), steel, 0, 0, 0);
+    for (const x of [-4.4, 0, 4.4]) {
+      this.part(this.root, new THREE.CylinderGeometry(0.11, 0.11, 0.9, 14), steel, x, 0.02, 0).rotation.z = Math.PI / 2;
+    }
+
+    // 蓋の外側のロゴ: 閉じたときに正しく読める向きで、カーブに沿わせて貼る
+    const decalGeo = new THREE.PlaneGeometry(4.9, 2.45, 1, 20);
+    decalGeo.rotateX(-Math.PI / 2);
+    const p = decalGeo.attributes.position;
+    for (let i = 0; i < p.count; i++) p.setY(i, -lidSurfaceY(c + 0.7 + p.getZ(i)) + 0.02);
+    decalGeo.computeVertexNormals();
+    const decal = new THREE.Mesh(decalGeo, new THREE.MeshStandardMaterial({
+      map: lidTexture(), transparent: true, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2,
+    }));
+    decal.position.z = -c + 0.7;
+    this.setLid(1);
+    this.root.add(decal);
+    this.root.updateMatrixWorld(true);
+    lid.attach(decal);
+  }
+
+  /** 0 = 全開 (奥に倒れてくぼみが上向き)、1 = 閉 */
   setLid(k: number) {
     this.lid.rotation.x = Math.PI * k;
+  }
+
+  /** 上型。0 = 手前に全開、1 = 閉 */
+  setMold(k: number) {
+    this.mold.rotation.x = MOLD_OPEN + (-Math.PI - MOLD_OPEN) * k;
+  }
+
+  async closeMold() {
+    await this.stage.tween(0.7, (k) => this.setMold(k), ease.bounce);
+  }
+
+  async openMold() {
+    await this.stage.tween(0.7, (k) => this.setMold(1 - k), ease.bounce);
+  }
+
+  turnCrank(angle: number) {
+    this.crank.rotation.x = 0.7 + angle;
   }
 
   async closeLid() {
@@ -242,7 +384,7 @@ export class Maker {
     const { stage, dispenser: d } = this;
     d.visible = true;
     this.stream.visible = false;
-    await stage.tween(0.6, (k) => d.position.set(-2 - 6 * (1 - k), 1.1 + 2 * (1 - k), plateZ(0)));
+    await stage.tween(0.6, (k) => d.position.set(holeX(0) - 6 * (1 - k), 1.1 + 2 * (1 - k), plateZ(0)));
     this.stream.visible = true;
     const dur = 4.4;
     onStart(dur);

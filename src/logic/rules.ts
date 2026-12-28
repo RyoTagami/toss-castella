@@ -1,22 +1,22 @@
 /**
  * ゲームルール (描画に依存しない純粋なロジック)。
  *
- * 座標系: ワールド座標の1単位 = 穴1マス。ちょうつがいが z=0。
- * 手前のプレートは z>0、奥に開いた蓋は z<0 で、互いに鏡写しになる。
+ * 座標系: ワールド座標の1単位 = 穴1マス。蓋のちょうつがいが z=0。
+ * 焼き型は z>0、奥に開いた蓋 (穴のない、カーブしたステンレスの受け) は z<0。
  */
-export const COLS = 5;
-export const ROWS = 6;
+export const COLS = 10;
+export const ROWS = 3;
 export const TOTAL = COLS * ROWS;
 
-const ROW0 = 1.1;
-
-/** この距離だけまっすぐ投げると、全カステラが蓋の穴にぴったり重なる */
-export const IDEAL_DISTANCE = 7.2;
-
 export const holeX = (col: number) => col - (COLS - 1) / 2;
-export const plateZ = (row: number) => ROW0 + row;
-/** 蓋の穴。row 0 がちょうつがい側 */
-export const lidZ = (row: number) => -(ROW0 + row);
+/** 焼き型の穴。row 0 がちょうつがい側 */
+export const plateZ = (row: number) => 1.3 + row;
+
+/** 開いた蓋の内側の範囲 */
+export const LID = { front: -0.15, back: -4.45, halfWidth: 5.6 };
+
+/** この距離だけまっすぐ投げると、まん中の列が蓋の中央に落ちる */
+export const IDEAL_DISTANCE = 4.6;
 
 export interface PointerSample {
   x: number;
@@ -66,50 +66,37 @@ export interface Vec2 {
 export function throwVector(flick: Flick, cellPx: number): Vec2 {
   const speed = Math.hypot(flick.vx, flick.up);
   const reference = REFERENCE_SPEED * Math.pow(cellPx / REFERENCE_CELL_PX, 0.35);
-  const distance = Math.min(IDEAL_DISTANCE * Math.pow(speed / reference, 0.45), 15);
-  const angle = Math.max(-1, Math.min(1, Math.atan2(flick.vx, flick.up) * 0.6));
+  const distance = Math.min(IDEAL_DISTANCE * Math.pow(speed / reference, 0.6), 13);
+  const angle = Math.max(-1, Math.min(1, Math.atan2(flick.vx, flick.up) * 0.8));
   return { x: Math.sin(angle) * distance, z: -Math.cos(angle) * distance };
 }
 
-export type MissReason = 'over' | 'short' | 'side' | 'bump';
+export type MissReason = 'over' | 'short' | 'side' | 'rim';
 
 export interface ThrowResult {
   /** 最初に落ちる地点 */
   landing: Vec2;
-  /** 収まった穴の番号 (row * COLS + col)。失敗なら null */
-  hole: number | null;
+  /** 失敗の理由。蓋の中に入れば null */
   miss: MissReason | null;
 }
 
-const EDGE = 0.65;
-/** 埋まった穴に落ちたとき、転がって届く空き穴までの距離 */
-const ROLL_REACH = 1.2;
+/** 蓋のふちに当たって、はね返される幅 */
+const RIM = 0.42;
 
-/** 着地点を判定する。成功した場合は occupied を更新する */
-export function resolveThrow(from: Vec2, v: Vec2, occupied: boolean[]): ThrowResult {
+/** 着地点から成否を判定する */
+export function resolveThrow(from: Vec2, v: Vec2): ThrowResult {
   const landing = { x: from.x + v.x, z: from.z + v.z };
-  const miss = (reason: MissReason): ThrowResult => ({ landing, hole: null, miss: reason });
-
-  if (landing.z > lidZ(0) + EDGE) return miss('short');
-  if (landing.z < lidZ(ROWS - 1) - EDGE) return miss('over');
-  if (Math.abs(landing.x) > holeX(COLS - 1) + EDGE) return miss('side');
-
-  let best = -1;
-  let bestDistance = Infinity;
-  for (let i = 0; i < TOTAL; i++) {
-    if (occupied[i]) continue;
-    const d = Math.hypot(
-      holeX(i % COLS) - landing.x,
-      lidZ(Math.floor(i / COLS)) - landing.z,
-    );
-    if (d < bestDistance) {
-      best = i;
-      bestDistance = d;
-    }
-  }
-  if (bestDistance > ROLL_REACH) return miss('bump');
-  occupied[best] = true;
-  return { landing, hole: best, miss: null };
+  // 蓋の内側なら正、外側なら負になる、各辺までの距離
+  const front = LID.front - landing.z;
+  const back = landing.z - LID.back;
+  const side = LID.halfWidth - Math.abs(landing.x);
+  const miss: MissReason | null =
+    front < 0 ? 'short'
+    : back < 0 ? 'over'
+    : side < 0 ? 'side'
+    : Math.min(front, back, side) < RIM ? 'rim'
+    : null;
+  return { landing, miss };
 }
 
 export interface Score {

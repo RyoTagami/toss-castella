@@ -54,6 +54,8 @@ export class Stage {
   private shot: Shot | null = null;
   private cameraMove = 0;
   private lastFrame = 0;
+  private maxPixelRatio = 2;
+  private slowness = 0;
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -99,7 +101,18 @@ export class Stage {
     return this.tween(dur, () => {});
   }
 
+  /** 処理落ちが続く端末では、解像度を段階的に下げて動きの滑らかさを優先する */
+  private adaptResolution(frameMs: number) {
+    if (frameMs > 250 || this.maxPixelRatio <= 1) return; // タブ復帰直後などは無視
+    this.slowness = Math.max(0, this.slowness + (frameMs > 26 ? 1 : -1));
+    if (this.slowness < 60) return;
+    this.slowness = 0;
+    this.maxPixelRatio = Math.max(1, Math.min(this.maxPixelRatio, window.devicePixelRatio) - 0.5);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.maxPixelRatio));
+  }
+
   private frame(ms: number) {
+    this.adaptResolution(ms - this.lastFrame);
     const dt = Math.min((ms - this.lastFrame) / 1000, 0.1) * this.timeScale;
     this.lastFrame = ms;
     this.time += dt;
@@ -119,7 +132,7 @@ export class Stage {
   private resize() {
     const w = window.innerWidth;
     const h = window.innerHeight;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.maxPixelRatio));
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();

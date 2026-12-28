@@ -37,18 +37,17 @@ describe('throwVector', () => {
 
 describe('resolveThrow', () => {
   it('理想の強さでまっすぐ投げ続ければ全部入る', () => {
-    const occupied = Array<boolean>(TOTAL).fill(false);
     for (let i = 0; i < TOTAL; i++) {
-      expect(resolveThrow(origin(i), { x: 0, z: -IDEAL_DISTANCE }, occupied).hole).not.toBeNull();
+      expect(resolveThrow(origin(i), { x: 0, z: -IDEAL_DISTANCE }).miss).toBeNull();
     }
-    expect(occupied.every(Boolean)).toBe(true);
   });
-  it('飛びすぎ・届かず・横それ・満杯を区別する', () => {
-    const free = () => Array<boolean>(TOTAL).fill(false);
-    expect(resolveThrow(origin(0), { x: 0, z: -14 }, free()).miss).toBe('over');
-    expect(resolveThrow(origin(29), { x: 0, z: -3 }, free()).miss).toBe('short');
-    expect(resolveThrow(origin(4), { x: 3, z: -5 }, free()).miss).toBe('side');
-    expect(resolveThrow(origin(12), { x: 0, z: -7 }, Array<boolean>(TOTAL).fill(true)).miss).toBe('bump');
+  it('飛びすぎ・届かず・横それ・ふちを区別する', () => {
+    const from = { x: 0, z: 2 };
+    expect(resolveThrow(from, { x: 0, z: -8 }).miss).toBe('over');
+    expect(resolveThrow(from, { x: 0, z: -1 }).miss).toBe('short');
+    expect(resolveThrow(from, { x: 7, z: -4 }).miss).toBe('side');
+    expect(resolveThrow(from, { x: 0, z: -6.4 }).miss).toBe('rim');
+    expect(resolveThrow(from, { x: 0, z: -2.2 }).miss).toBe('rim');
   });
 
   it('力加減のばらつきに応じて成功数が変わる (難易度の目安)', () => {
@@ -58,12 +57,11 @@ describe('resolveThrow', () => {
     const average = (speedSd: number, angleSd: number, bias = 1) => {
       let sum = 0;
       for (let n = 0; n < 300; n++) {
-        const occupied = Array<boolean>(TOTAL).fill(false);
-        for (let i = TOTAL - 1; i >= 0; i--) {
+        for (let i = 0; i < TOTAL; i++) {
           const speed = 1400 * bias * Math.exp(gauss() * speedSd);
           const a = gauss() * angleSd;
           const v = throwVector({ vx: Math.sin(a) * speed, up: Math.cos(a) * speed }, 60);
-          if (resolveThrow(origin(i), v, occupied).hole !== null) sum++;
+          if (!resolveThrow(origin(i), v).miss) sum++;
         }
       }
       return sum / 300;

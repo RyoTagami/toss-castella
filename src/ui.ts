@@ -8,7 +8,7 @@ const MISS_LABEL: Record<MissReason, string> = {
   over: '飛びすぎ',
   short: '届かず',
   side: '横にそれた',
-  bump: '満杯ではじかれた',
+  rim: 'ふちではねた',
 };
 
 export const ui = {
@@ -100,7 +100,7 @@ export interface Best {
   seconds: number;
 }
 
-const KEY = 'castella-poipoi:best';
+const KEY = 'castella-poipoi:best:v2';
 
 export function loadBest(): Best | null {
   try {

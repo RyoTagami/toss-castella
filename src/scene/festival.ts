@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Stage } from './stage';
 import { glowTexture, grassTexture, lanternTexture, norenTexture, rng, skyTexture, stripeTexture } from './textures';
 
-export const LAWN_Y = -1.7;
+export const LAWN_Y = -4.2;
 /** 夕闇に沈む芝生の色味 */
 const DUSK = '#7d83a6';
 
@@ -63,33 +63,11 @@ export class Festival {
     gt.repeat.set(30, 24);
     const lawn = new THREE.Mesh(new THREE.PlaneGeometry(200, 130), new THREE.MeshStandardMaterial({ map: gt, color: DUSK, roughness: 1 }));
     lawn.rotation.x = -Math.PI / 2;
-    lawn.position.set(0, LAWN_Y, -55);
+    lawn.position.set(0, LAWN_Y, -35);
     lawn.receiveShadow = true;
     scene.add(lawn);
 
-    const blade = new THREE.BufferGeometry();
-    blade.setAttribute('position', new THREE.Float32BufferAttribute([-0.05, 0, 0, 0.05, 0, 0, 0.03, 0.42, 0.06], 3));
-    blade.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0.3, 0, 1, 0.3, 0, 1, 0.3], 3));
-    const N = 13000;
-    const blades = new THREE.InstancedMesh(blade, new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, color: DUSK, roughness: 1 }), N);
-    const m = new THREE.Matrix4();
-    const q = new THREE.Quaternion();
-    const e = new THREE.Euler();
-    const c = new THREE.Color();
-    for (let i = 0; i < N; i++) {
-      e.set(r() * 0.4 - 0.2, r() * 6.3, r() * 0.5 - 0.25);
-      const s = 0.6 + r() * 0.8;
-      const x = (r() - 0.5) * 56;
-      const front = Math.abs(x) < 3.9 ? -7.8 : -0.4; // 台の下には生やさない
-      m.compose(
-        new THREE.Vector3(x, LAWN_Y, THREE.MathUtils.lerp(front, -24, r())),
-        q.setFromEuler(e), new THREE.Vector3(s, s, s),
-      );
-      blades.setMatrixAt(i, m);
-      blades.setColorAt(i, c.setHSL(0.27 + r() * 0.06, 0.45, 0.28 + r() * 0.16));
-    }
-    blades.receiveShadow = true;
-    scene.add(blades);
+    this.buildGrass(r);
 
     // 参道
     const path = new THREE.Mesh(new THREE.PlaneGeometry(200, 9), new THREE.MeshStandardMaterial({ color: '#8f6d62', roughness: 1 }));
@@ -113,6 +91,80 @@ export class Festival {
 
     stage.onUpdate((dt, t) => this.update(dt, t));
   }
+
+  /** 風になびく草。揺れは頂点シェーダーで計算するので、本数が多くても軽い */
+  private buildGrass(r: () => number) {
+    // 先細りでしなった葉。根元は暗く、先は明るい
+    const blade = new THREE.BufferGeometry();
+    const pos: number[] = [];
+    const col: number[] = [];
+    for (const [y, w, bend, shade] of [[0, 0.055, 0, 0.42], [0.3, 0.05, 0.03, 0.75], [0.58, 0.032, 0.1, 1.05]]) {
+      pos.push(-w, y, bend, w, y, bend);
+      col.push(shade, shade, shade, shade, shade, shade);
+    }
+    pos.push(0, 0.82, 0.21);
+    col.push(1.4, 1.4, 1.25);
+    blade.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    blade.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    blade.setAttribute('normal', new THREE.Float32BufferAttribute(Array.from({ length: 7 }, () => [0, 0.95, 0.3]).flat(), 3));
+    blade.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 4, 5, 6]);
+
+    const mat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, vertexColors: true, color: '#6f9468', roughness: 0.9 });
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = this.windTime;
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', `#include <common>
+          uniform float uTime;
+          varying float vGust;`)
+        .replace('#include <project_vertex>', `
+          vec4 mvPosition = instanceMatrix * vec4(transformed, 1.0);
+          vec3 root = instanceMatrix[3].xyz;
+          // 芝生の上を左から右へ渡っていく風の波と、葉ごとの細かな震え
+          float wave = sin(root.x * 0.32 - uTime * 1.5 + root.z * 0.18 + sin(root.z * 0.4 + uTime * 0.3) * 1.2);
+          float gust = smoothstep(-0.3, 1.0, wave) * (0.65 + 0.35 * sin(uTime * 0.43 + root.x * 0.05));
+          float flutter = sin(uTime * 5.5 + root.x * 7.0 + root.z * 5.0);
+          float h = position.y * position.y;
+          float lean = (0.1 + 0.62 * gust + 0.07 * flutter * (0.5 + gust)) * h;
+          mvPosition.x += lean;
+          mvPosition.z += lean * 0.25 + 0.05 * flutter * h;
+          mvPosition.y -= lean * lean * 0.55;
+          vGust = gust * position.y;
+          mvPosition = modelViewMatrix * mvPosition;
+          gl_Position = projectionMatrix * mvPosition;`);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>
+          varying float vGust;`)
+        // 裏向きの葉も、黒くつぶれず空の光を受ける
+        .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+          normal = normalize(vNormal);`)
+        // なびいた葉の裏が、夕日を受けて光る
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          diffuseColor.rgb *= 1.0 + vGust * vec3(0.75, 0.7, 0.35);`);
+    };
+
+    const N = 28000;
+    const blades = new THREE.InstancedMesh(blade, mat, N);
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const e = new THREE.Euler();
+    const c = new THREE.Color();
+    for (let i = 0; i < N; i++) {
+      const x = (r() - 0.5) * 66;
+      const z = -0.7 - Math.pow(r(), 0.85) * 23;
+      // 背丈と色にゆるいムラをつけ、株のまとまりを出す
+      const clump = 0.5 + 0.25 * Math.sin(x * 0.9 + Math.sin(z * 0.7) * 2) + 0.25 * Math.sin(z * 1.3 + x * 0.4);
+      const s = 0.65 + clump * 0.55 + r() * 0.45;
+      e.set(r() * 0.5 - 0.25, r() * 6.3, r() * 0.5 - 0.25);
+      m.compose(new THREE.Vector3(x, LAWN_Y, z), q.setFromEuler(e), new THREE.Vector3(0.8 + r() * 0.5, s, s));
+      blades.setMatrixAt(i, m);
+      blades.setColorAt(i, c.setHSL(0.245 + r() * 0.06 + clump * 0.03, 0.42 + r() * 0.12, 0.27 + r() * 0.12 + clump * 0.05));
+    }
+    blades.receiveShadow = true;
+    blades.frustumCulled = false;
+    this.stage.scene.add(blades);
+  }
+
+  private windTime = { value: 0 };
 
   private lantern(size: number, map: THREE.Texture) {
     const g = new THREE.Group();
@@ -281,6 +333,7 @@ export class Festival {
   private sparkMap = glowTexture();
 
   private update(dt: number, t: number) {
+    this.windTime.value = t;
     for (const { o, phase } of this.lanterns) o.rotation.z = Math.sin(t * 1.2 + phase) * 0.07;
     for (const p of this.people) {
       p.o.position.x = p.x + Math.sin(t * 0.22 + p.phase) * 1.4;

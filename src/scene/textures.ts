@@ -176,6 +176,24 @@ export function lidTexture() {
   });
 }
 
+/** 蓋の両端に並ぶ空気穴の抜き型 (白 = 残す、黒 = 穴) */
+export function punchedTexture() {
+  return paint(1024, 512, (g) => {
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, 1024, 512);
+    g.fillStyle = '#000';
+    for (let i = 0; i < 3; i++) {
+      for (let j = 0; j < 9; j++) {
+        for (const x of [30 + i * 38, 994 - i * 38]) {
+          g.beginPath();
+          g.ellipse(x, 44 + j * 50 + (i % 2) * 25, 12, 15, 0, 0, 7);
+          g.fill();
+        }
+      }
+    }
+  });
+}
+
 export function uchiwaTexture() {
   return paint(256, 256, (g) => {
     g.fillStyle = '#fdf3dc';

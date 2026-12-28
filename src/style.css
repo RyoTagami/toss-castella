@@ -10,6 +10,7 @@
   --brown: #4a2413;
   --gold: #ffb52e;
   --noren: calc(clamp(64px, 11vh, 96px) + env(safe-area-inset-top));
+  --steel: linear-gradient(#77736f, #d9d6d1 45%, #f4f2ee 60%, #aaa6a1);
 }
 
 * {
@@ -76,6 +77,13 @@ body {
 [data-screen='howto'] #howto .panel,
 [data-screen='result'] #result .panel {
   pointer-events: auto;
+}
+
+/* 縦長画面では、のれんを下げて焼き型を指の届く位置に寄せる */
+@media (max-aspect-ratio: 3/4) {
+  :root {
+    --noren: calc(clamp(72px, 19vh, 180px) + env(safe-area-inset-top));
+  }
 }
 
 /* ---- ボタン ---- */
@@ -262,18 +270,20 @@ body {
 }
 .demo-lid,
 .demo-plate {
-  left: 45px;
-  width: 100px;
+  left: 25px;
+  width: 140px;
   height: 52px;
-  border-radius: 8px;
-  border: 4px solid var(--red);
-  background: radial-gradient(circle at 50% 50%, #241e1c 9px, transparent 10px) 0 0 / 30.6px 22px #5a5350;
+  border: 4px solid #25211f;
 }
 .demo-lid {
   top: 0;
+  border-radius: 16px 16px 5px 5px;
+  background: var(--steel);
 }
 .demo-plate {
   bottom: 0;
+  border-radius: 5px;
+  background: radial-gradient(circle at 50% 50%, #8a3f22 8px, #f0a57c 9px, transparent 10px) 0 0 / 26.4px 22px #d47a50;
 }
 .demo-ball {
   left: 84px;
@@ -490,16 +500,9 @@ body {
 }
 
 @media (min-aspect-ratio: 1/1) {
-  #title {
-    align-items: flex-start;
-    justify-content: center;
-    gap: 5vh;
-    padding-left: 5vw;
-  }
-  #title h1 { margin-top: 0; }
-  #logo { width: min(46vw, 100vh); }
-  .title-foot { width: min(46vw, 100vh); }
-  #counter { left: 74%; }
+  #title h1 { margin-top: 2vh; }
+  #logo { width: min(60vw, 84vh); }
+  #counter { left: 88%; }
   #res-best { font-size: 14px; }
   #howto,
   #result {
@@ -514,8 +517,8 @@ body {
 /* スマートフォン横向き */
 @media (max-height: 480px) {
   .btn.big { font-size: 21px; padding: 12px 40px 14px; }
-  #title { gap: 10px; }
-  .title-foot { gap: 8px; }
+  #title { padding-block: 8px; }
+  .title-foot { gap: 5px; }
   .panel { padding: 10px 16px 12px; border-width: 4px; }
   .demo { display: none; }
   #howto ul { font-size: 14px; margin: 8px 0 12px; }

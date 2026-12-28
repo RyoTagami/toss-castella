@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { audio } from './audio';
 import {
-  COLS, TOTAL, holeX, lidZ, readFlick, resolveThrow, throwVector,
+  LID, TOTAL, readFlick, resolveThrow, throwVector,
   type MissReason, type PointerSample, type ThrowResult,
 } from './logic/rules';
 import { LAWN_Y } from './scene/festival';
-import { HOLE_R, plateHole, type Maker } from './scene/maker';
+import { HOLE_R, lidSurfaceY, plateHole, type Maker } from './scene/maker';
 import { ease, type Stage } from './scene/stage';
 import { ui } from './ui';
 
@@ -16,11 +16,10 @@ interface Grab {
 
 /** カステラを投げる操作フェーズ。入力の受付から、最後の1個が着地するまで */
 export class TossPhase {
-  /** 蓋の穴 → 入っているカステラの番号 */
-  readonly inLid = new Map<number, number>();
-  readonly misses: Record<MissReason, number> = { over: 0, short: 0, side: 0, bump: 0 };
+  /** 蓋に入ったカステラ */
+  readonly inLid: { index: number; rest: THREE.Vector3 }[] = [];
+  readonly misses: Record<MissReason, number> = { over: 0, short: 0, side: 0, rim: 0 };
   left = TOTAL;
-  private occupied = Array<boolean>(TOTAL).fill(false);
   private onPlate = new Set(Array.from({ length: TOTAL }, (_, i) => i));
   private grabs = new Map<number, Grab>();
   private flights: Promise<void>[] = [];
@@ -75,7 +74,7 @@ export class TossPhase {
         bestDistance = d;
       }
     }
-    return bestDistance < 0.85 ? best : -1;
+    return bestDistance < 1.1 ? best : -1;
   }
 
   private down(e: PointerEvent) {
@@ -133,8 +132,7 @@ export class TossPhase {
 
     const home = plateHole(g.index);
     const v = throwVector(flick, this.cellPx(g.index));
-    const result = resolveThrow(home, v, this.occupied);
-    if (result.hole !== null) this.inLid.set(result.hole, g.index);
+    const result = resolveThrow(home, v);
     if (result.miss) this.misses[result.miss]++;
     audio.toss(TOTAL - this.left);
     ui.popText('ぽいっ', at.x, at.y);
@@ -164,19 +162,19 @@ export class TossPhase {
     const mesh = this.maker.castellas[index];
     const land = new THREE.Vector3(r.landing.x, 0.35, r.landing.z);
 
-    if (r.hole !== null) {
-      const hole = new THREE.Vector3(holeX(r.hole % COLS), 0, lidZ(Math.floor(r.hole / COLS)));
+    if (!r.miss) {
+      land.y = lidSurfaceY(land.z) + HOLE_R;
+      const rest = this.lidPlace(land);
+      this.inLid.push({ index, rest });
       await this.arc(mesh, land, 3, 0.55, 2);
-      await this.arc(mesh, hole, 0.35, 0.2, 0.5);
-      mesh.rotation.set(0, index, 0);
+      await this.arc(mesh, rest, 0.4, 0.28, 0.35);
       return;
     }
     const rest = this.restingPlace(r.landing);
     if (r.miss === 'over' || r.miss === 'side') {
       await this.arc(mesh, rest, 3.6, 0.8, 3);
     } else {
-      // ちょうつがいや先客に当たって、大きくはねる
-      if (r.miss === 'bump') land.y = 0.75;
+      // 蓋のふちや本体に当たって、大きくはねる
       await this.arc(mesh, land, 2.4, 0.45, 1.5);
       await this.arc(mesh, rest, 3.4, 0.75, 2.5);
     }
@@ -184,14 +182,35 @@ export class TossPhase {
     await this.arc(mesh, roll, 0.45, 0.25, 0.4);
   }
 
+  /** 蓋のくぼみの底へ転がり、先客と重ならない所に落ち着く */
+  private lidPlace(land: THREE.Vector3) {
+    const center = (LID.front + LID.back) / 2;
+    const at = new THREE.Vector3();
+    for (let layer = 0; ; layer++) {
+      const best = new THREE.Vector3();
+      let bestCost = Infinity;
+      for (let x = -5.1; x <= 5.1; x += 0.17) {
+        for (let dz = -1.25; dz <= 1.25; dz += 0.25) {
+          at.set(x, lidSurfaceY(center + dz) + HOLE_R * 0.95 + layer * 0.62, center + dz);
+          const cost = Math.abs(x - land.x) + 0.45 * Math.abs(center + dz - land.z) + 0.3 * dz * dz;
+          if (cost < bestCost && this.inLid.every((o) => o.rest.distanceTo(at) > HOLE_R * 1.95)) {
+            best.copy(at);
+            bestCost = cost;
+          }
+        }
+      }
+      if (bestCost < 4 || layer > 3) return best;
+    }
+  }
+
   /** 失敗したカステラは、必ず蓋の後ろの芝生に転がる */
   private restingPlace(landing: { x: number; z: number }) {
     const p = new THREE.Vector3();
     for (let tries = 0; tries < 40; tries++) {
       p.set(
-        THREE.MathUtils.clamp(landing.x * 1.1, -3.6, 3.6) + (Math.random() - 0.5) * 2.4,
-        LAWN_Y + HOLE_R * 0.92,
-        THREE.MathUtils.clamp(landing.z - 1.5, -12.6, -10.9) + (Math.random() - 0.5) * 1.8,
+        THREE.MathUtils.clamp(landing.x * 1.05, -5, 5) + (Math.random() - 0.5) * 2.4,
+        LAWN_Y + HOLE_R * 1.9, // 草の上にのる高さ
+        THREE.MathUtils.clamp(landing.z - 4, -12.6, -11) + (Math.random() - 0.5) * 1.8,
       );
       if (this.resting.every((o) => o.distanceTo(p) > 0.95)) break;
     }

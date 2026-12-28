@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { bagTexture, uchiwaTexture, woodTexture } from './textures';
 
-export const COUNTER_Y = -0.93;
+export const COUNTER_Y = -3.3;
 
 const shadow = <T extends THREE.Mesh>(m: T) => {
   m.castShadow = m.receiveShadow = true;
@@ -13,18 +13,11 @@ const std = (color: string, roughness = 0.6, metalness = 0) =>
 
 export function buildCounter(scene: THREE.Scene) {
   const tex = woodTexture();
-  tex.repeat.set(3, 2);
+  tex.repeat.set(3, 3.4);
   const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.65 });
-  // 手前の広い台と、蓋を支える細い台
-  const main = shadow(new THREE.Mesh(new THREE.BoxGeometry(26, 0.5, 26), mat));
-  main.position.set(0, COUNTER_Y - 0.25, 12.6);
-  const tex2 = tex.clone();
-  tex2.repeat.set(1, 1);
-  const tray = shadow(new THREE.Mesh(
-    new THREE.BoxGeometry(6.8, 0.5, 7.7), new THREE.MeshStandardMaterial({ map: tex2, roughness: 0.65 }),
-  ));
-  tray.position.set(0, COUNTER_Y - 0.25, -3.85);
-  scene.add(main, tray);
+  const main = shadow(new THREE.Mesh(new THREE.BoxGeometry(30, 0.5, 44), mat));
+  main.position.set(0, COUNTER_Y - 0.25, 21.6);
+  scene.add(main);
 
   const props = new THREE.Group();
   scene.add(props);
@@ -47,7 +40,7 @@ export function buildCounter(scene: THREE.Scene) {
   whisk.position.set(0.75, 1.35, 0.1);
   whisk.rotation.z = -0.95;
   bowl.add(shell, batter, whisk);
-  const right = [at(bowl, 5.9, 0, 5.2)];
+  at(bowl, 9.3, 0, 5.6);
 
   // 粉砂糖の缶と串立て
   const can = new THREE.Group();
@@ -59,7 +52,7 @@ export function buildCounter(scene: THREE.Scene) {
   cap.scale.y = 0.6;
   cap.position.y = 1.2;
   can.add(body, band, cap);
-  right.push(at(can, 5.1, 0, 2.6));
+  at(can, 9.2, 0, 2.6);
 
   const cup = new THREE.Group();
   const cupBody = shadow(new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.45, 1.1, 24, 1, true),
@@ -73,7 +66,7 @@ export function buildCounter(scene: THREE.Scene) {
     s.rotation.set(Math.sin(a) * 0.2, 0, -Math.cos(a) * 0.2);
     cup.add(s);
   }
-  at(cup, -4.6, 0, 1.6);
+  at(cup, -8.7, 0, 3.6);
 
   // 重ねた紙袋
   const paper = std('#f5e6c8', 0.9);
@@ -81,7 +74,7 @@ export function buildCounter(scene: THREE.Scene) {
   for (let i = 0; i < 6; i++) {
     const b = shadow(new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.07, 2.5), i === 5 ? printed : paper));
     b.rotation.y = 0.25 + Math.sin(i * 7) * 0.07;
-    at(b, -5.4, 0.04 + i * 0.075, 5);
+    at(b, -9.2, 0.04 + i * 0.075, 6.6);
   }
 
   // うちわ (縦長画面では手前に見える)
@@ -94,16 +87,16 @@ export function buildCounter(scene: THREE.Scene) {
   stick.position.z = 1.9;
   fan.add(disc, stick);
   fan.rotation.y = 0.5;
-  at(fan, -1.4, 0.07, 9.4);
+  fan.scale.setScalar(1.35);
+  at(fan, -2.6, 0.07, 10.2);
 
   // 味見用の小皿
   const dish = shadow(new THREE.Mesh(
     new THREE.LatheGeometry([[0, 0.02], [0.7, 0.03], [1.05, 0.25], [1.1, 0.24], [0.75, 0], [0, 0]].map(([x, y]) => new THREE.Vector2(x, y)), 36),
     std('#e9f1f5', 0.2),
   ));
-  at(dish, 1.9, 0, 9.3);
-  /** 横画面の袋詰めで、袋に場所をゆずる小物 */
-  return { right };
+  dish.scale.setScalar(1.35);
+  at(dish, 2.6, 0.08, 10.6);
 }
 
 export const BAG = { w: 2.7, d: 1.9, h: 2.6 };
@@ -160,7 +153,7 @@ export function bagSlot(n: number, total: number) {
   );
 }
 
-export const SCOOP = { length: 2.1, width: 2.05 };
+export const SCOOP = { length: 2.1, width: 2.4 };
 
 /** 平たいスコップ。原点は皿の先端中央の底で、+x が先端 */
 export function buildScoop() {
