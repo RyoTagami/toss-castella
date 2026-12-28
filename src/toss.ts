@@ -1,17 +1,17 @@
 import * as THREE from 'three';
 import { audio } from './audio';
 import {
-  LID, TOTAL, flickDirection, readFlick, resolveThrow, throwVector,
+  LID, STUCK_BOOST, TOTAL, flickDirection, readFlick, resolveThrow, throwVector,
   type MissReason, type PointerSample, type ThrowResult,
 } from './logic/rules';
 import { LAWN_Y } from './scene/festival';
-import { HOLE_R, lidSurfaceY, plateHole, type Maker } from './scene/maker';
+import { FRONT_Z, HOLE_R, deckY, lidSurfaceY, type Maker } from './scene/maker';
 import { COUNTER_Y } from './scene/props';
 import { ease, type Stage } from './scene/stage';
 import { ui } from './ui';
 
 /** 手前のテーブルにある、うちわ (面と柄) と小皿の [x, z, 半径] */
-const TABLE_PROPS = [[-2.6, 10.2, 1.75], [-1.2, 12.7, 1.2], [2.6, 10.6, 1.5]] as const;
+const TABLE_PROPS = [[-2.6, 13.2, 1.75], [-1.2, 15.7, 1.2], [2.7, 13.4, 1.5]] as const;
 
 interface Grab {
   index: number;
@@ -27,7 +27,8 @@ export class TossPhase {
   private onPlate = new Set(Array.from({ length: TOTAL }, (_, i) => i));
   private grabs = new Map<number, Grab>();
   private flights: Promise<void>[] = [];
-  private resting: THREE.Vector3[] = [];
+  /** こぼれたカステラの、最後に止まった場所 */
+  readonly resting: THREE.Vector3[] = [];
   private startedAt = 0;
   private seconds = 0;
   private running = false;
@@ -61,7 +62,7 @@ export class TossPhase {
   }
 
   private cellPx(i: number) {
-    const p = plateHole(i);
+    const p = this.maker.home(i);
     const a = this.stage.toScreen(p);
     const b = this.stage.toScreen(p.setX(p.x + 1));
     return Math.hypot(a.x - b.x, a.y - b.y);
@@ -71,7 +72,7 @@ export class TossPhase {
     let best = -1;
     let bestDistance = Infinity;
     for (const i of this.onPlate) {
-      const s = this.stage.toScreen(plateHole(i));
+      const s = this.stage.toScreen(this.maker.home(i));
       const d = Math.hypot(s.x - x, s.y - y) / this.cellPx(i);
       if (d < bestDistance) {
         best = i;
@@ -88,7 +89,7 @@ export class TossPhase {
     this.canvas.setPointerCapture(e.pointerId);
     this.onPlate.delete(index);
     this.grabs.set(e.pointerId, { index, samples: [{ x: e.clientX, y: e.clientY, t: e.timeStamp }] });
-    this.maker.castellas[index].position.y = 0.4;
+    this.maker.castellas[index].position.y += 0.4;
     audio.grab();
   }
 
@@ -104,10 +105,10 @@ export class TossPhase {
     // 指に少しだけついてくる
     const cell = this.cellPx(g.index);
     const first = g.samples[0];
-    const home = plateHole(g.index);
+    const home = this.maker.home(g.index);
     const dx = THREE.MathUtils.clamp((e.clientX - first.x) / cell, -0.6, 0.6);
     const dz = THREE.MathUtils.clamp((e.clientY - first.y) / cell, -1.2, 1);
-    this.maker.castellas[g.index].position.set(home.x + dx, 0.5 + Math.abs(dz) * 0.3, home.z + dz);
+    this.maker.castellas[g.index].position.set(home.x + dx, home.y + 0.5 + Math.abs(dz) * 0.3, home.z + dz);
   }
 
   private up(e: PointerEvent) {
@@ -126,7 +127,7 @@ export class TossPhase {
       ui.popText('上へシュッ！', at.x, at.y, true);
       const mesh = this.maker.castellas[g.index];
       const from = mesh.position.clone();
-      const home = plateHole(g.index);
+      const home = this.maker.home(g.index);
       this.onPlate.add(g.index);
       void this.stage.tween(0.16, (k) => {
         // すぐつかみ直されたら、戻る動きは打ち切る
@@ -135,11 +136,11 @@ export class TossPhase {
       return;
     }
 
-    const home = plateHole(g.index);
+    const home = this.maker.home(g.index);
     const direction = flickDirection(flick);
     const sign = Math.sign(flick.vx) || 1;
     const result: ThrowResult =
-      direction === 'up' ? resolveThrow(home, throwVector(flick, this.cellPx(g.index)))
+      direction === 'up' ? resolveThrow(home, throwVector(flick, this.cellPx(g.index), this.maker.stuck.has(g.index) ? STUCK_BOOST : 1))
       : direction === 'side' ? { landing: { x: sign * 9, z: -7 }, miss: 'side' }
       : { landing: { x: home.x + (flick.vx / Math.abs(flick.up)) * 4, z: 9 }, miss: 'down' };
     if (result.miss) this.misses[result.miss]++;
@@ -180,7 +181,11 @@ export class TossPhase {
       return;
     }
     if (r.miss === 'down') {
-      await this.dropOnTable(mesh, r.landing.x, 0.5);
+      if (mesh.position.z < 5) {
+        await this.arc(mesh, this.onDeck(r.landing.x, 5.4), 1.1, 0.36, 0.9);
+        audio.bump(true);
+      }
+      await this.dropOnTable(mesh, r.landing.x);
       return;
     }
     if (r.miss === 'short') {
@@ -228,25 +233,43 @@ export class TossPhase {
   private async bounceBack(mesh: THREE.Mesh, landing: { x: number; z: number }) {
     const x = THREE.MathUtils.clamp(landing.x, -5, 5);
     if (landing.z > 1) {
-      // かなり弱いときは、焼き型の上で一度はずむ
-      await this.arc(mesh, new THREE.Vector3(x, 0.75, landing.z), 1.3, 0.32, 0.8);
+      // かなり弱いときは、型の上で一度はずむ
+      await this.arc(mesh, this.onDeck(x, landing.z), 1.3, 0.32, 0.8);
       audio.bump(true);
-      await this.arc(mesh, new THREE.Vector3(x, 0.5, 0.45), 0.7, 0.24, 0.5);
-    } else {
-      await this.arc(mesh, new THREE.Vector3(x, 0.5, 0.45), 1.9, 0.42, 1.2);
     }
-    audio.bump(true);
+    if (landing.z < 2.5) {
+      await this.arc(mesh, new THREE.Vector3(x, 0.5, 0.45), landing.z > 1 ? 0.7 : 1.9, landing.z > 1 ? 0.24 : 0.42, 1);
+      audio.bump(true);
+    }
     const drift = (Math.random() - 0.5) * 1.2;
-    // 開いた上型の上で、もう一度はずむ
-    await this.arc(mesh, new THREE.Vector3(x + drift * 0.6, 0.85, 5.6), 1.5, 0.46, 1.1);
-    audio.bump(true);
-    await this.dropOnTable(mesh, x + drift, 0.9);
+    if (mesh.position.z < 5) {
+      // 開いた上型の上で、もう一度はずむ
+      await this.arc(mesh, this.onDeck(x + drift * 0.6, 5.6), 1.6, 0.46, 1.1);
+      audio.bump(true);
+    }
+    await this.dropOnTable(mesh, x + drift);
   }
 
-  private async dropOnTable(mesh: THREE.Mesh, x: number, height: number) {
+  /** 型の上に乗る位置。まだ残っているカステラの頭にめりこまない高さにする */
+  private onDeck(x: number, z: number) {
+    const crowded = [...this.onPlate].some((i) => {
+      const h = this.maker.home(i);
+      return Math.hypot(h.x - x, h.z - z) < HOLE_R * 2;
+    });
+    return new THREE.Vector3(THREE.MathUtils.clamp(x, -5, 5), deckY(z) + HOLE_R + (crowded ? 0.36 : 0), z);
+  }
+
+  /** 上型の先端を越えて、テーブルに落ちる */
+  private async dropOnTable(mesh: THREE.Mesh, x: number) {
     const rest = this.tablePlace(x);
     const hit = rest.clone().setZ(rest.z - 0.7);
-    await this.arc(mesh, hit, height, 0.45, 1.2);
+    const from = mesh.position;
+    // 先端の真上で、カステラの下側が型に触れない高さになる放物線を求める
+    const edgeZ = FRONT_Z + HOLE_R * 0.6;
+    const k = (edgeZ - from.z) / (hit.z - from.z);
+    const clearance = deckY(FRONT_Z) + HOLE_R + 0.12;
+    const height = Math.max(0.9, (clearance - (from.y + (hit.y - from.y) * k)) / (4 * k * (1 - k)));
+    await this.arc(mesh, hit, height, 0.36 * Math.sqrt(height) + 0.08, 1.4);
     audio.bump(false);
     await this.arc(mesh, rest, 0.45, 0.24, 0.4);
   }
@@ -259,7 +282,7 @@ export class TossPhase {
       p.set(
         THREE.MathUtils.clamp(x + (Math.random() - 0.5) * 2 * spread, -5, 5),
         COUNTER_Y + HOLE_R * 0.95,
-        8.7 + Math.random() * Math.min(5, 1.2 * spread),
+        9.5 + Math.random() * Math.min(5, 1.2 * spread),
       );
       const clear = TABLE_PROPS.every(([px, pz, r]) => Math.hypot(p.x - px, p.z - pz) > r + HOLE_R);
       if (clear && this.resting.every((o) => o.distanceTo(p) > 0.95)) break;

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { COLS, LID, TOTAL, holeX, plateZ } from '../logic/rules';
+import { COLS, LID, STUCK_CHANCE, TOTAL, holeX, plateZ } from '../logic/rules';
 import { ease, type Stage } from './stage';
 import { lidTexture, punchedTexture, rng } from './textures';
 
@@ -19,6 +19,9 @@ const MOLD_OPEN = -0.2;
 
 export const plateHole = (i: number) =>
   new THREE.Vector3(holeX(i % COLS), 0, plateZ(Math.floor(i / COLS)));
+
+/** 型の面の高さ (手前に開いた上型は、先端が少し持ち上がっている) */
+export const deckY = (z: number) => (z > MOLD_HINGE_Z ? 0.03 + (z - MOLD_HINGE_Z) * Math.tan(-MOLD_OPEN) : 0);
 
 /** 開いた蓋の内側の面の高さ */
 export function lidSurfaceY(z: number) {
@@ -61,6 +64,8 @@ function castellaGeometry() {
 export class Maker {
   readonly castellas: THREE.Mesh[] = [];
   readonly root = new THREE.Group();
+  /** 上型のほうにくっついたカステラの番号 */
+  readonly stuck = new Set<number>();
   private lid = new THREE.Group();
   private mold = new THREE.Group();
   private crank = new THREE.Group();
@@ -345,7 +350,21 @@ export class Maker {
   }
 
   async openMold() {
+    for (let i = 0; i < TOTAL; i++) {
+      if (Math.random() >= STUCK_CHANCE) continue;
+      this.stuck.add(i);
+      this.mold.attach(this.castellas[i]);
+    }
     await this.stage.tween(0.7, (k) => this.setMold(1 - k), ease.bounce);
+    for (const i of this.stuck) this.stage.scene.attach(this.castellas[i]);
+  }
+
+  /** 投げる前のカステラの位置 */
+  home(i: number) {
+    const p = plateHole(i);
+    if (!this.stuck.has(i)) return p;
+    const r = MOLD_HINGE_Z - p.z;
+    return p.set(p.x, 0.03 + r * Math.sin(-MOLD_OPEN), MOLD_HINGE_Z + r * Math.cos(MOLD_OPEN));
   }
 
   turnCrank(angle: number) {
@@ -366,6 +385,7 @@ export class Maker {
   }
 
   reset() {
+    this.stuck.clear();
     this.castellas.forEach((c, i) => {
       c.position.copy(plateHole(i));
       c.rotation.set(0, i * 1.7, 0);

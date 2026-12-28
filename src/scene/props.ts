@@ -88,7 +88,7 @@ export function buildCounter(scene: THREE.Scene) {
   fan.add(disc, stick);
   fan.rotation.y = 0.5;
   fan.scale.setScalar(1.35);
-  at(fan, -2.6, 0.07, 10.2);
+  at(fan, -2.6, 0.07, 13.2);
 
   // 味見用の小皿
   const dish = shadow(new THREE.Mesh(
@@ -96,7 +96,7 @@ export function buildCounter(scene: THREE.Scene) {
     std('#e9f1f5', 0.2),
   ));
   dish.scale.setScalar(1.35);
-  at(dish, 2.6, 0.08, 10.6);
+  at(dish, 2.7, 0.08, 13.4);
 }
 
 export const BAG = { w: 2.7, d: 1.9, h: 2.6 };

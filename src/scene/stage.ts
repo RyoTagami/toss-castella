@@ -28,6 +28,8 @@ export interface Shot {
   points: THREE.Vector3[];
   /** 見下ろす角度 (度) */
   pitch: number;
+  /** 横に回り込む角度 (度)。正で右から見る */
+  yaw?: number;
   rect: (aspect: number, height: number) => Rect;
   /** 縦方向に余ったとき、矩形の上端に揃える */
   alignTop?: boolean;
@@ -166,7 +168,7 @@ export class Stage {
   private solve(shot: Shot) {
     const rect = shot.rect(this.camera.aspect, window.innerHeight);
     const quaternion = new THREE.Quaternion().setFromEuler(
-      new THREE.Euler(-THREE.MathUtils.degToRad(shot.pitch), 0, 0),
+      new THREE.Euler(-THREE.MathUtils.degToRad(shot.pitch), THREE.MathUtils.degToRad(shot.yaw ?? 0), 0, 'YXZ'),
     );
     const inverse = quaternion.clone().invert();
     const pts = shot.points.map((p) => p.clone().applyQuaternion(inverse));

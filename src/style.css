@@ -636,7 +636,8 @@ body {
   .title-foot { gap: 5px; }
   .panel { padding: 10px 16px 12px; border-width: 4px; }
   .demo { display: none; }
-  #howto ul { font-size: 14px; margin: 8px 0 12px; }
+  #howto h2 { font-size: 19px; }
+  #howto ul { font-size: 12.5px; line-height: 1.4; gap: 5px; margin: 6px 0 10px; }
   #res-best { font-size: 12px; }
   .score strong { font-size: 40px; }
   #res-rank { font-size: 21px; }

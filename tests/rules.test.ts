@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  COLS, IDEAL_DISTANCE, TOTAL, calcScore, holeX, plateZ, flickDirection, readFlick, resolveThrow, throwVector,
+  COLS, IDEAL_DISTANCE, STUCK_BOOST, TOTAL, calcScore, holeX, plateZ, flickDirection, readFlick, resolveThrow, throwVector,
 } from '../src/logic/rules';
 
 const origin = (i: number) => ({ x: holeX(i % COLS), z: plateZ(Math.floor(i / COLS)) });
@@ -49,6 +49,12 @@ describe('resolveThrow', () => {
     for (let i = 0; i < TOTAL; i++) {
       expect(resolveThrow(origin(i), { x: 0, z: -IDEAL_DISTANCE }).miss).toBeNull();
     }
+  });
+  it('上型にくっついた分も、普通〜強めのスワイプで届く', () => {
+    const hit = (z: number, power: number) =>
+      resolveThrow({ x: 0, z }, throwVector({ vx: 0, up: 1400 * power }, 60, STUCK_BOOST)).miss;
+    expect(hit(4.6, 1)).toBeNull();
+    for (const z of [4.6, 5.6, 6.6]) expect(hit(z, 1.6)).toBeNull();
   });
   it('飛びすぎ・届かず・横それ・ふちを区別する', () => {
     const from = { x: 0, z: 2 };

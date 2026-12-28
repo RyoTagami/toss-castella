@@ -317,12 +317,21 @@ async function main() {
     ui.best(best);
     ui.result(score, phase.misses, isNew);
     const p = bag.position;
+    // 袋の中身と、こぼれたカステラを全部、パネルに隠れない範囲に収める
     const shot: Shot = {
-      points: box(BAG.w / 2 + 0.1, p.y, p.y + BAG.h + 1, p.z - BAG.d / 2, p.z + BAG.d / 2, p.x),
-      pitch: 17,
-      rect: (a) => (a > 1
-        ? { left: -0.9, right: -0.1, top: 0.72, bottom: -0.78 }
-        : { left: -0.8, right: 0.8, top: 0.9, bottom: 0.16 }),
+      points: [
+        ...box(BAG.w / 2 + 0.2, p.y, p.y + BAG.h + 0.9, p.z - BAG.d / 2, p.z + BAG.d / 2, p.x),
+        ...phase.resting.flatMap((r) => [-0.6, 0.6].map((d) => new THREE.Vector3(r.x + d, r.y + d, r.z))),
+      ],
+      // 芝生のカステラが蓋の陰に隠れない角度。縦長の画面は見下ろしぎみにする
+      pitch: window.innerWidth > window.innerHeight ? 42 : 52,
+      yaw: 12,
+      rect: (a, h) => {
+        const panel = document.querySelector('#result .panel')!.getBoundingClientRect();
+        return a > 1
+          ? { left: -0.94, right: (2 * panel.left) / window.innerWidth - 1.06, top: 0.86, bottom: -0.86 }
+          : { left: -0.94, right: 0.94, top: 0.94, bottom: 1 - (2 * panel.top) / h + 0.05 };
+      },
     };
     await stage.moveTo(shot, 1.1);
     ui.show('result');
@@ -350,7 +359,7 @@ async function main() {
   if (import.meta.env.DEV) {
     // 動作確認用
     Object.assign(window, {
-      __game: { stage, toss: () => toss, screenOf: (i: number) => stage.toScreen(plateHole(i)) },
+      __game: { stage, toss: () => toss, maker, screenOf: (i: number) => stage.toScreen(maker.home(i)) },
     });
   }
 

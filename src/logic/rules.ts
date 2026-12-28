@@ -12,6 +12,11 @@ export const holeX = (col: number) => col - (COLS - 1) / 2;
 /** 焼き型の穴。row 0 がちょうつがい側 */
 export const plateZ = (row: number) => 1.3 + row;
 
+/** 型を開いたとき、カステラが上型のほうにくっついてくる確率 (1個ごと) */
+export const STUCK_CHANCE = 0.1;
+/** 上型は蓋から遠いので、同じ強さでも少し遠くまで飛ぶようにする */
+export const STUCK_BOOST = 1.35;
+
 /** 開いた蓋の内側の範囲 */
 export const LID = { front: -0.15, back: -4.45, halfWidth: 5.6 };
 
@@ -73,10 +78,10 @@ export interface Vec2 {
  * 上向きのフリック → 飛ぶ量 (マス)。人の力加減のばらつきを吸収するため、
  * 速さは指数で圧縮し、横ずれも弱める。cellPx は画面上の1マスの大きさ。
  */
-export function throwVector(flick: Flick, cellPx: number): Vec2 {
+export function throwVector(flick: Flick, cellPx: number, boost = 1): Vec2 {
   const speed = Math.hypot(flick.vx, flick.up);
   const reference = REFERENCE_SPEED * Math.pow(cellPx / REFERENCE_CELL_PX, 0.35);
-  const distance = Math.min(IDEAL_DISTANCE * Math.pow(speed / reference, 0.6), 13);
+  const distance = Math.min(IDEAL_DISTANCE * boost * Math.pow(speed / reference, 0.6), 13);
   const angle = Math.max(-1, Math.min(1, Math.atan2(flick.vx, flick.up) * 0.8));
   return { x: Math.sin(angle) * distance, z: -Math.cos(angle) * distance };
 }
